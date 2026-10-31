@@ -4,6 +4,7 @@ import { Permission } from "@opencode/schema/permission"
 import { artifactKind, artifactMime } from "@opencode/util/artifact"
 import { Model } from "@opencode/schema/model"
 import { Worktree } from "@opencode/schema/worktree"
+import { Marketplace } from "@opencode/schema/marketplace"
 import { Effect, Layer, Option, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
@@ -139,6 +140,11 @@ export interface MockServerConfig {
   onIntegrationOAuthCancel?: (attemptID: string) => void
   plugins?: Resolvable<unknown[]>
   skills?: Resolvable<unknown[]>
+  marketplace?: {
+    view: unknown
+    plan: unknown
+    onInstall: (body: Marketplace.InstallInput) => Marketplace.MutationResult
+  }
   // Replaces the `/api/worktree` inventory, which defaults to the directory plus project sandboxes.
   worktrees?: Resolvable<unknown[]>
   // Without them, creating or removing a worktree answers 501 MockUnsupported. `onWorktreeCreate` may hold the request
@@ -936,6 +942,33 @@ function mockHandlers(
           }),
         skill: () => Effect.sync(() => ({ location: location(config), data: resolve(config.skills ?? []) })),
         plugin: () => Effect.sync(() => ({ location: location(config), data: resolve(config.plugins ?? []) })),
+        marketplaceGet: () =>
+          Effect.sync(() => ({
+            location: location(config),
+            data: config.marketplace?.view ?? {
+              state: { revision: 0 },
+              listings: [],
+              errors: [],
+              cache: { root: "", objects: 0, total_bytes: 0, fetch_entries: 0, materializations: 0 },
+            },
+          })),
+        marketplacePlan: () =>
+          Effect.sync(() => ({
+            location: location(config),
+            data: config.marketplace?.plan ?? { ok: false, reason: "not_found", message: "not found" },
+          })),
+        marketplaceInstall: (ctx) =>
+          Effect.sync(() => ({
+            location: location(config),
+            data:
+              Option.getOrUndefined(
+                Option.map(decodeInstallInput(ctx.payload), (body) => config.marketplace?.onInstall(body)),
+              ) ?? {
+                ok: false,
+                reason: "not_found",
+                message: "not found",
+              },
+          })),
         mcp: (ctx) =>
           Effect.sync(() => {
             const directory = requestDirectory(config, ctx.request)
@@ -1759,6 +1792,8 @@ const decodePromptPayload = Schema.decodeUnknownOption(
     metadata: Schema.optionalKey(Schema.Json),
   }),
 )
+
+const decodeInstallInput = Schema.decodeUnknownOption(Marketplace.InstallInput)
 
 const decodeProvider = Schema.decodeUnknownOption(
   Schema.Struct({
