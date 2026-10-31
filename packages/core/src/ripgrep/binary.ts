@@ -9,6 +9,7 @@ import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { httpClient } from "@opencode/util/effect/app-node-platform"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
+import { EffectFlock } from "@opencode/util/effect-flock"
 import { install, privateDirectory, sha256, write } from "../util/private-executable.js"
 import { which } from "../util/which.js"
 import bundled from "./bundled.js"
@@ -32,6 +33,7 @@ export namespace RipgrepBinary {
       const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
       const spawner = yield* ChildProcessSpawner
       const global = yield* Global.Service
+      const flock = yield* EffectFlock.Service
 
       const run = Effect.fnUntraced(function* (command: string, args: string[], cwd: string) {
         const handle = yield* spawner.spawn(ChildProcess.make(command, args, { cwd, extendEnv: true, stdin: "ignore" }))
@@ -146,7 +148,7 @@ export namespace RipgrepBinary {
           yield* fs.remove(archive, { force: true }).pipe(Effect.ignore)
           return target
         }),
-      )
+      ).pipe(flock.withLock("ripgrep-provision"))
 
       return Service.of({
         filepath,
@@ -171,6 +173,6 @@ export namespace RipgrepBinary {
   export const node = makeGlobalNode({
     service: Service,
     layer: layer,
-    deps: [FSUtil.node, Global.node, httpClient, CrossSpawnSpawner.node],
+    deps: [FSUtil.node, Global.node, httpClient, CrossSpawnSpawner.node, EffectFlock.node],
   })
 }
