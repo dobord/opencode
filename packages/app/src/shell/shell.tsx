@@ -8,6 +8,7 @@ import { prefersReducedMotion } from "@opencode/ui/motion"
 import { Titlebar } from "@/shell/titlebar/titlebar"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ToastRegion } from "@/shell/notifications/toast"
+import { MarketplaceOperationsCenter } from "@/settings/marketplace/operations-center"
 import { createTipToasts } from "@/tips/model"
 import { useDeepLinks } from "@/shell/deep-links/deep-links"
 import { UploadToastHost } from "@/composer/attachments/uploads"
@@ -411,6 +412,7 @@ function MainShell(props: ParentProps) {
       <div data-slot="composer-touch-bar-mount" class="order-last shrink-0" />
       <PluginSlot at="window.bottom" input={{}} />
       <ToastRegion />
+      <MarketplaceOperationsCenter />
       <UploadToastHost />
     </div>
   )
