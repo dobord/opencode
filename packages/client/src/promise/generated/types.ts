@@ -109,7 +109,6 @@ export type SessionMessageToolStateRunning = {
   status: "running"
   input: { [x: string]: JsonValue }
   metadata: { [x: string]: JsonValue }
-  data?: JsonValue
 }
 
 export type ToolTextContent = { type: "text"; text: string }
@@ -155,43 +154,6 @@ export type SessionStatsToolUsage = {
 
 export type SessionStatsActivity = { date: string; steps: number }
 
-export type SessionContextUsageCacheTokens = { input: number; cacheRead: number; cacheWrite: number }
-
-export type SessionContextUsageMediaDim = { width: number; height: number; mime: string }
-
-export type SessionContextUsagePromptSource = "live" | "estimated"
-
-export type SessionContextUsagePromptPart = {
-  label: string
-  source: string
-  chars: number
-  tokens: number
-  text?: string
-}
-
-export type SessionContextUsageBucketID =
-  | "codemode"
-  | "files"
-  | "shell"
-  | "agents"
-  | "media"
-  | "compaction"
-  | "notices"
-  | "skills"
-  | "agents_global"
-  | "agents_local"
-  | "mcp"
-  | "cm_catalog"
-  | "baseline"
-  | "reasoning"
-  | "chat"
-
-export type SessionContextUsageItemRefKind = "system" | "tools" | "instruction" | "message" | "part" | "compaction"
-
-export type SessionContextUsageRawSlot = "system" | "tools" | "messages"
-
-export type SessionContextUsageRawRole = "system" | "tools" | "user" | "assistant" | "tool"
-
 export type InstructionEntryKey = string
 
 export type EventID = string
@@ -214,18 +176,9 @@ export type SessionMessageToolStateRunning1 = {
   status: "running"
   input: { [x: string]: any }
   metadata: { [x: string]: JsonValue }
-  data?: JsonValue
 }
 
-export type ModelType =
-  | "chat"
-  | "decision"
-  | "image"
-  | "video"
-  | "realtime"
-  | "embedding"
-  | "transcription"
-  | (string & {})
+export type ModelType = "chat" | "decision" | "image" | "video" | (string & {})
 
 export type ModelReasoningField = "reasoning" | "reasoning_content" | "reasoning_text" | (string & {})
 
@@ -248,10 +201,6 @@ export type GenerateNative = { [x: string]: JsonValue }
 export type GenerateVideoID = string
 
 export type BlobID = string
-
-export type BlobMetadata = { [x: string]: JsonValue }
-
-export type BlobSize = { width: number; height: number }
 
 export type GenerateVideoErrorReason = "failed" | "cancelled" | "expired" | "unknown"
 
@@ -359,10 +308,6 @@ export type PermissionReply = "once" | "always" | "reject"
 
 export type PtyID = string
 
-export type JobStatus = "running" | "completed" | "error" | "cancelled"
-
-export type JobTime = { started: number; completed?: number }
-
 export type FormMetadata1 = { [x: string]: any }
 
 export type FormWhen1 = { key: string; op: "eq" | "neq"; value: string | number | boolean }
@@ -380,17 +325,7 @@ export type SessionStatus =
     }
   | { type: "busy" }
 
-export type SpaceName = string
-
-export type SpaceKey = string
-
-export type SpaceValue = string
-
-export type SpaceRevision = number
-
 export type PersistentPtyHandoff = { directory: string; instanceID: string; ticket: string; expiresAt: number }
-
-export type BlobListCursor = string
 
 export type AutomationID = string
 
@@ -404,57 +339,19 @@ export type AutomationTriggerEvent = { type: "event"; server: string; event: str
 
 export type AutomationActionCode = { type: "code"; code: string; args?: JsonValue }
 
-export type AutomationActionShell = { type: "shell"; command: string }
-
 export type AutomationStatus = "active" | "paused" | "done"
 
 export type AutomationOutcome = "fired" | "late" | "skipped" | "disabled" | "failed" | "expired"
 
-export type ArtifactCapability =
-  | "static"
-  | "spa"
-  | "server-code"
-  | "sqlite"
-  | "kv"
-  | "blob"
-  | "cron"
-  | "durable-objects"
-
-export type ArtifactVisibility = "local" | "private" | "public"
+export type ArtifactCapability = "static" | "server-code" | "sqlite" | "durable-objects"
 
 export type ArtifactID = string
 
 export type ArtifactTime = { created: number; updated: number }
 
-export type MachineTransport =
-  | { type: "websocket" }
-  | { type: "iroh"; route?: { path: "direct" | "relayed"; rtt: number } }
+export type JobStatus = "running" | "completed" | "error" | "cancelled"
 
-export type MachineRefusal = { type: "protocol-mismatch"; worker: number; server: number } | { type: "protocol-error" }
-
-export type MachineReach = { type: "url"; url: string }
-
-export type MachineVersion = string
-
-export type MachineUpdateState = "downloading" | "draining" | "restarting" | "up-to-date"
-
-export type MachineFileTicket = { url: string; expires?: number | undefined }
-
-export type MachineFileEntry = { path: string; type: "file" | "directory" }
-
-export type PushSettings = { paused: boolean; until?: number }
-
-export type PushDeviceID = string
-
-export type PushPlatform = "android" | "ios"
-
-export type PushLevel = "all" | "attention" | "none"
-
-export type PushRegistered = { publicKey: string }
-
-export type SpaceCursor = string
-
-export type SpaceEpoch = string
+export type JobTime = { started: number; completed?: number }
 
 export type ReferenceGitSource = { type: "git"; repository: string; branch?: string }
 
@@ -477,8 +374,6 @@ export type WebSearchResult = { url: string; title?: string; content?: string; t
 
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
-export type ConfigModelShort = string
-
 export type McpProtocol = "legacy" | "auto" | "2026-07-28"
 
 export type ConfigCompactionPercent = string
@@ -490,6 +385,106 @@ export type ConfigModelReasoning =
   | { supported: true; toggle?: boolean; effort?: Array<string>; budget?: { min?: number; max?: number } }
 
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
+
+export type MarketplaceSource = {
+  id: string
+  name: string
+  url: string
+  reference?: string
+  enabled?: boolean
+  trust?: "official" | "verified" | "community" | "private"
+  headers?: { [x: string]: string }
+}
+
+export type MarketplaceInstalled = {
+  source: string
+  source_url?: string
+  source_trust?: "official" | "verified" | "community" | "private"
+  catalog: string
+  catalog_name?: string
+  item: string
+  name: string
+  kind: "plugin" | "skill" | "agent" | "command" | "mcp" | "bundle"
+  version: string
+  publisher?: string
+  fingerprint: string
+  installed_at: string
+  updated_at: string
+  snapshot: JsonValue
+  plan: JsonValue
+  materialized_plan: JsonValue
+  active_plan: JsonValue
+  receipt: JsonValue
+  enabled?: boolean
+  disabled_skills?: Array<string>
+  disabled_mcp?: Array<string>
+  catalog_digest?: string
+  manifest_digest?: string
+  materialized_digest?: string
+  artifact_digests?: Array<string>
+}
+
+export type MarketplaceItem = {
+  id: string
+  name: string
+  description: string
+  kind: "plugin" | "skill" | "agent" | "command" | "mcp" | "bundle"
+  version: string
+  publisher?: { name: string; url?: string }
+  homepage?: string
+  repository?: string
+  license?: string
+  tags?: Array<string>
+  featured?: boolean
+  icon?: { "src-light": string; "src-dark"?: string }
+  brand_color?: string
+  permissions?: Array<string>
+  setup?: Array<string>
+  requires_restart?: boolean
+  install: {
+    plugins?: Array<string | [string, { [x: string]: JsonValue }]>
+    skills?: {
+      paths?: Array<string>
+      urls?: Array<string>
+      items?: Array<{ id: string; name: string; description?: string; path?: string; url?: string; enabled?: boolean }>
+    }
+    agents?: { [x: string]: { [x: string]: JsonValue } }
+    commands?: { [x: string]: { [x: string]: JsonValue } }
+    mcp?: { [x: string]: { [x: string]: JsonValue } }
+    instructions?: Array<string>
+  }
+}
+
+export type MarketplaceCacheSummary = {
+  root: string
+  objects: number
+  total_bytes: number
+  fetch_entries: number
+  materializations: number
+}
+
+export type MarketplaceConflict = { path: string; current: any; incoming: any }
+
+export type MarketplaceConflict1 = { path: string; current: JsonValue; incoming: JsonValue }
+
+export type MarketplaceProfile = {
+  schema: "opencode.marketplace.profile/v1"
+  name: string
+  description?: string
+  generated_at: string
+  sources: Array<{ id: string; name: string; url: string; trust?: "official" | "verified" | "community" | "private" }>
+  packages: Array<{
+    key: string
+    source: string
+    catalog: string
+    item: string
+    name: string
+    kind: string
+    version: string
+    enabled: boolean
+    components: { skills: { [x: string]: boolean }; mcp: { [x: string]: boolean } }
+  }>
+}
 
 export type LocationPublicRef = { directory: AbsolutePath }
 
@@ -522,9 +517,7 @@ export type PermissionRule = { action: string; resource: string; effect: Permiss
 
 export type PluginInfo = { id?: PluginID; source: PluginSource; features: PluginFeatures; state: PluginState }
 
-export type AutomationTarget =
-  | { session: SessionID; subagent?: never; model?: never }
-  | { subagent: AgentID; session?: never; model?: string }
+export type AutomationTarget = { session: SessionID; subagent?: never } | { subagent: AgentID; session?: never }
 
 export type SessionForkBoundary =
   | { type: "before"; messageID: SessionMessageID }
@@ -783,44 +776,6 @@ export type SessionStatsTools =
   | { mode: "summary"; totals: SessionStatsToolTotals }
   | { mode: "detail"; totals: SessionStatsToolTotals; usage: Array<SessionStatsToolUsage> }
 
-export type SessionContextUsageCache = {
-  last: SessionContextUsageCacheTokens
-  session: SessionContextUsageCacheTokens
-  misses: number
-}
-
-export type SessionContextUsageMedia = { count: number; bytes: number; dims?: Array<SessionContextUsageMediaDim> }
-
-export type SessionContextUsagePrompt = {
-  source: SessionContextUsagePromptSource
-  system: Array<SessionContextUsagePromptPart>
-  tools: Array<SessionContextUsagePromptPart>
-}
-
-export type SessionContextUsageStep = {
-  seq: number
-  messageID: SessionMessageID
-  prompt: number
-  input: number
-  output: number
-  reasoning: number
-  cacheRead: number
-  cacheWrite: number
-  delta: number
-  primary?: SessionContextUsageBucketID
-  label: string
-}
-
-export type SessionContextUsageItemRef = {
-  kind: SessionContextUsageItemRefKind
-  source?: string
-  messageID?: SessionMessageID
-  partID?: string
-  index?: number
-  name?: string
-  toolName?: string
-}
-
 export type InstructionEntryInfo = { key: InstructionEntryKey; value: JsonValue }
 
 export type InstructionEntrySnapshot = Array<{ key: InstructionEntryKey; value: JsonValue; removed: boolean }>
@@ -849,10 +804,8 @@ export type ModelCompatibility = {
   supportsPromptCacheKey?: boolean
   streamUsage?: boolean
   cacheFormat?: ModelCacheFormat
-  requireSignature?: boolean
   supportsThinkingBlockBinding?: boolean
   supportsEffortUpdates?: boolean
-  supportsSystemUpdates?: boolean
   mediaInput?: ModelMediaInput
 }
 
@@ -865,7 +818,6 @@ export type ProviderCompatibility = {
   supportsPromptCacheKey?: boolean
   streamUsage?: boolean
   cacheFormat?: ModelCacheFormat
-  requireSignature?: boolean
   mediaInput?: ModelMediaInput
 }
 
@@ -886,53 +838,7 @@ export type ModelCost = {
 
 export type GenerateVideoRunning = { id: GenerateVideoID; status: "running" }
 
-export type BlobAudio = {
-  type: "audio"
-  id: BlobID
-  sessionID?: SessionID | undefined
-  mime: string
-  bytes: number
-  name?: string | undefined
-  metadata?: BlobMetadata | undefined
-  time: { created: number; updated: number }
-  durationMs?: number | undefined
-}
-
-export type BlobFile = {
-  type: "file"
-  id: BlobID
-  sessionID?: SessionID | undefined
-  mime: string
-  bytes: number
-  name?: string | undefined
-  metadata?: BlobMetadata | undefined
-  time: { created: number; updated: number }
-}
-
-export type BlobImage = {
-  type: "image"
-  id: BlobID
-  sessionID?: SessionID | undefined
-  mime: string
-  bytes: number
-  name?: string | undefined
-  metadata?: BlobMetadata | undefined
-  time: { created: number; updated: number }
-  size?: BlobSize | undefined
-}
-
-export type BlobVideo = {
-  type: "video"
-  id: BlobID
-  sessionID?: SessionID | undefined
-  mime: string
-  bytes: number
-  name?: string | undefined
-  metadata?: BlobMetadata | undefined
-  time: { created: number; updated: number }
-  size?: BlobSize | undefined
-  durationMs?: number | undefined
-}
+export type BlobInfo = { id: BlobID; mime: string; bytes: number }
 
 export type GenerateVideoError = {
   id: GenerateVideoID
@@ -949,14 +855,7 @@ export type GenerateChoiceAnswer = {
   confidence: number
 }
 
-export type VoiceModel = {
-  model: string
-  name: string
-  engine: string
-  provider: string
-  transports: Array<VoiceTransportType>
-  available: boolean
-}
+export type VoiceModel = { model: string; provider: string; transports: Array<VoiceTransportType>; available: boolean }
 
 export type VoiceTransport = VoiceWebRTCTransport | VoiceWebSocketTransport
 
@@ -1077,59 +976,6 @@ export type PersistentPtyReadResult = {
   screen: { text: string; cols: number; rows: number; cursor: { x: number; y: number } }
 }
 
-export type JobShell = {
-  kind: "shell"
-  id: string
-  sessionID: SessionID
-  status: JobStatus
-  title?: string
-  time: JobTime
-  shellID: string
-  command: string
-}
-
-export type JobSubagent = {
-  kind: "subagent"
-  id: string
-  sessionID: SessionID
-  status: JobStatus
-  title?: string
-  time: JobTime
-  childSessionID: SessionID
-  agent: string
-  description: string
-}
-
-export type JobImage = {
-  kind: "image"
-  id: string
-  sessionID: SessionID
-  status: JobStatus
-  title?: string
-  time: JobTime
-  path: string
-  model: string
-}
-
-export type JobVideo = {
-  kind: "video"
-  id: string
-  sessionID: SessionID
-  status: JobStatus
-  title?: string
-  time: JobTime
-  path: string
-}
-
-export type JobCodeMode = {
-  kind: "codemode"
-  id: string
-  sessionID: SessionID
-  status: JobStatus
-  title?: string
-  time: JobTime
-}
-
 export type FormStringField1 = {
   key: string
   title?: string
@@ -1202,18 +1048,9 @@ export type FormMultiselectField1 = {
 
 export type FormAnswer1 = { [x: string]: FormValue1 }
 
-export type SpaceEntry = { key: SpaceKey; value: SpaceValue }
-
 export type AutomationTriggerEvery = { type: "every"; every: AutomationDuration; tz?: string }
 
-export type ArtifactProvider = {
-  id: string
-  name: string
-  capabilities: Array<ArtifactCapability>
-  audiences: Array<ArtifactVisibility>
-  defaultAudience: ArtifactVisibility
-  default: boolean
-}
+export type ArtifactProvider = { id: string; name: string; capabilities: Array<ArtifactCapability>; default: boolean }
 
 export type ArtifactInfo = {
   id: ArtifactID
@@ -1222,34 +1059,51 @@ export type ArtifactInfo = {
   title: string
   entry: string
   url: string
-  visibility?: ArtifactVisibility
   time: ArtifactTime
 }
 
-export type MachineStatus =
-  | { type: "unpaired" }
-  | { type: "offline" }
-  | { type: "online"; os: string; arch: string; version?: string; connection?: MachineTransport }
-  | { type: "incompatible"; reason: MachineRefusal }
-
-export type MachineInvite = {
-  name: string
-  join: string
-  expires: number
-  reach: Array<MachineReach | { type: "iroh"; relays?: Array<string> }>
+export type JobShell = {
+  kind: "shell"
+  id: string
+  sessionID: SessionID
+  status: JobStatus
+  title?: string
+  time: JobTime
+  shellID: string
+  command: string
 }
 
-export type MachineUpdateResult = {
-  machine: string
-  version: MachineVersion
-  state: MachineUpdateState
-  runningProcesses?: number
-  activeForwards?: number
+export type JobSubagent = {
+  kind: "subagent"
+  id: string
+  sessionID: SessionID
+  status: JobStatus
+  title?: string
+  time: JobTime
+  childSessionID: SessionID
+  agent: string
+  description: string
 }
 
-export type PushDeviceSettings = { default: PushLevel }
+export type JobImage = {
+  kind: "image"
+  id: string
+  sessionID: SessionID
+  status: JobStatus
+  title?: string
+  time: JobTime
+  path: string
+  model: string
+}
 
-export type PushBell = { level: PushLevel; until?: number }
+export type JobCodeMode = {
+  kind: "codemode"
+  id: string
+  sessionID: SessionID
+  status: JobStatus
+  title?: string
+  time: JobTime
+}
 
 export type VcsInfo = { provider?: string; branch: VcsBranch }
 
@@ -1265,6 +1119,34 @@ export type ConfigModelCapabilities = {
   temperature?: boolean
   reasoning?: ConfigModelReasoning
 }
+
+export type MarketplaceLoadError = { source: MarketplaceSource; message: string }
+
+export type MarketplaceState = {
+  revision?: number
+  sources?: Array<MarketplaceSource>
+  installed?: { [x: string]: MarketplaceInstalled }
+}
+
+export type MarketplaceCatalog = {
+  schema: "opencode.marketplace/v1"
+  id: string
+  name: string
+  description?: string
+  items: Array<MarketplaceItem>
+}
+
+export type MarketplacePlanResult =
+  | {
+      ok: true
+      key: string
+      action: "install" | "update"
+      trust_warning: boolean
+      conflicts: Array<MarketplaceConflict>
+      permissions: Array<string>
+      summary: string
+    }
+  | { ok: false; reason: "not_found" | "materialization"; message: string }
 
 export type SessionMessageLocationSwitched = {
   id: SessionMessageID
@@ -1293,7 +1175,7 @@ export type V2EventServerConnected = {
   metadata?: { [x: string]: any } | undefined
   location?: LocationPublicRef | undefined
   type: "server.connected"
-  data: { stream?: string | undefined }
+  data: {}
 }
 
 export type ReferenceSource = ReferenceLocalSource | ReferenceGitSource
@@ -1324,16 +1206,6 @@ export type SessionMessageCompactionCompleted = {
 }
 
 export type SessionStatsModelUsage = { model: ModelRef; steps: number; tokens: TokenUsageInfo; cost: MoneyUSD }
-
-export type SessionContextUsageWindow = {
-  measured: number
-  limit: number
-  compactionTrigger?: number
-  reserve?: number
-  lastOutput: number
-  lastReasoning: number
-  model?: ModelRef
-}
 
 export type ProviderSettings = {
   timeout?: number | false
@@ -1454,31 +1326,6 @@ export type FormState =
   | { status: "pending" }
   | { status: "answered"; answer: FormAnswer }
   | { status: "cancelled"; message?: string }
-
-export type SessionContextUsageBucketItem = {
-  id: string
-  label: string
-  tokens: number
-  chars: number
-  ref?: SessionContextUsageItemRef
-  inTok?: number
-  outTok?: number
-}
-
-export type SessionContextUsageRawPart = {
-  index: number
-  slot: SessionContextUsageRawSlot
-  wire: string
-  role: SessionContextUsageRawRole
-  category: SessionContextUsageBucketID
-  title: string
-  chars: number
-  tokens: number
-  offsetTokens: number
-  meta?: string
-  ref?: SessionContextUsageItemRef
-  text?: string
-}
 
 export type SessionAgentSelected = {
   id: EventID
@@ -1877,16 +1724,6 @@ export type SessionToolCalled = {
     executed: boolean
     native?: SessionMessageNative1
   }
-}
-
-export type SessionToolDurable = {
-  id: EventID
-  created: number
-  metadata?: { [x: string]: any }
-  type: "session.tool.durable"
-  durable: { aggregateID: string; seq: EventSeq; version: 1 }
-  location?: LocationRef
-  data: { sessionID: SessionID; assistantMessageID: SessionMessageID; id: string; data: JsonValue }
 }
 
 export type SessionRetryScheduled = {
@@ -2306,15 +2143,6 @@ export type WebsearchUpdated = {
   data: {}
 }
 
-export type ExperimentalPushUpdated = {
-  id: EventID
-  created: number
-  metadata?: { [x: string]: any }
-  type: "experimental.push.updated"
-  location?: LocationRef
-  data: {}
-}
-
 export type ArtifactUpdated = {
   id: EventID
   created: number
@@ -2465,33 +2293,6 @@ export type ExperimentalMcpEvent = {
   }
 }
 
-export type ExperimentalSpaceResync = {
-  id: EventID
-  created: number
-  metadata?: { [x: string]: any }
-  type: "experimental.space.resync"
-  location?: LocationRef
-  data: { space: SpaceName }
-}
-
-export type ExperimentalSpaceUpdated = {
-  id: EventID
-  created: number
-  metadata?: { [x: string]: any }
-  type: "experimental.space.updated"
-  location?: LocationRef
-  data: { space: SpaceName; key: SpaceKey; value: SpaceValue; revision: SpaceRevision }
-}
-
-export type ExperimentalSpaceDeleted = {
-  id: EventID
-  created: number
-  metadata?: { [x: string]: any }
-  type: "experimental.space.deleted"
-  location?: LocationRef
-  data: { space: SpaceName; key: SpaceKey; revision: SpaceRevision }
-}
-
 export type SessionToolSuccess = {
   id: EventID
   created: number
@@ -2546,7 +2347,7 @@ export type SessionMessageToolStateError1 = {
 
 export type GenerateVideoCreateResponse = { data: GenerateVideoRunning }
 
-export type BlobInfo = BlobImage | BlobVideo | BlobAudio | BlobFile
+export type GenerateVideoCompleted = { id: GenerateVideoID; status: "completed"; blobs: Array<BlobInfo> }
 
 export type GenerateDecisionAnswer =
   | GeneratePredicateAnswer
@@ -2605,8 +2406,6 @@ export type PersistentPtySnapshot = {
   cursor: { x: number; y: number }
 }
 
-export type JobInfo = JobShell | JobSubagent | JobImage | JobVideo | JobCodeMode
-
 export type FormField1 =
   | FormStringField1
   | FormNumberField1
@@ -2624,51 +2423,25 @@ export type FormReplied = {
   data: { id: FormID; sessionID: string; answer: FormAnswer1 }
 }
 
-export type SpaceSnapshot = {
-  type: "snapshot"
-  space: SpaceName
-  epoch: SpaceEpoch
-  revision: SpaceRevision
-  entries: Array<SpaceEntry>
-  cursor: SpaceCursor
-  next?: SpaceCursor
-}
-
-export type SpaceDelta = {
-  type: "delta"
-  space: SpaceName
-  epoch: SpaceEpoch
-  revision: SpaceRevision
-  entries: Array<SpaceEntry>
-  cursor: SpaceCursor
-  next?: SpaceCursor
-  deleted: Array<SpaceKey>
-}
-
 export type AutomationTrigger =
   | AutomationTriggerAt
   | AutomationTriggerEvery
   | AutomationTriggerCron
   | AutomationTriggerEvent
 
-export type ArtifactContent = {
-  info: ArtifactInfo
-  files: { [x: string]: string }
-  omitted: { [x: string]: number }
-  source: "live" | "snapshot"
-}
+export type ArtifactContent = { info: ArtifactInfo; files: { [x: string]: string } }
 
-export type MachineInfo = { id: string; status: MachineStatus }
+export type JobInfo = JobShell | JobSubagent | JobImage | JobCodeMode
 
-export type PushDevice = {
-  id: PushDeviceID
-  name: string
-  platform: PushPlatform
-  expiresAt: number
-  settings: PushDeviceSettings
-  paused: boolean
-  sessions: { [x: string]: PushBell }
-  time: { created: number; updated: number }
+export type MarketplaceListing = {
+  key: string
+  source: MarketplaceSource
+  catalog: MarketplaceCatalog
+  item: MarketplaceItem
+  status?: "available" | "installed" | "update"
+  orphaned?: boolean
+  catalog_url?: string
+  catalog_digest?: string
 }
 
 export type SessionInboxMove = {
@@ -2808,22 +2581,18 @@ export type ConfigEntry =
       info: {
         $schema?: string
         shell?: string
-        model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+        model?: string | { providerID: string; model: string; variant?: string }
         default_agent?: string
         update?: "disable" | "notify" | "auto"
         share?: "manual" | "auto" | "disabled"
         enterprise?: { url?: string }
         username?: string
         timezone?: string
-        automations?: boolean
         permissions?: PermissionRuleset
         policies?: Array<{
           action:
             | "provider.use"
             | "tool.use"
-            | "experimental.tool.auto"
-            | "experimental.permission.save"
-            | "experimental.server.pair"
             | "integration.connect"
             | "integration.use"
             | "mcp.use"
@@ -2835,7 +2604,7 @@ export type ConfigEntry =
         }>
         agents?: {
           [x: string]: {
-            model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+            model?: string | { providerID: string; model: string; variant?: string }
             request?: { headers?: { [x: string]: string }; body?: { [x: string]: JsonValue } }
             system?: string
             description?: string
@@ -2925,7 +2694,7 @@ export type ConfigEntry =
             template: string
             description?: string
             agent?: string
-            model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+            model?: string | { providerID: string; model: string; variant?: string }
             subagent?: boolean
             subtask?: boolean
           }
@@ -2995,38 +2764,21 @@ export type ConfigEntry =
           all_flags?: boolean
           todo?: boolean
           media_blob?: boolean
+          automations?: boolean
           artifacts?: boolean
+          video_generate?: boolean
           console_watches?: boolean
+          mcp_events?: boolean
           full_codemode?: boolean
-          codemode_repl?: boolean
-          codemode_agents?: boolean
-          machines?: boolean
-          home_memory?: boolean
-          project_overlay?: boolean
-          opencode_api?: boolean
-          mcp_skills?: boolean
-          compaction_jobs?: boolean
-          sqlite_fts?: boolean
-          google_ai_plan?: boolean
-          browser_stream_tunnel?: boolean
-          rich_media?: boolean
-          video_generate?:
-            | boolean
-            | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string } }
+          schedules?: boolean
           part_rows?: boolean
-          image_generate?:
-            | boolean
-            | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string } }
+          image_generate?: boolean | { model?: string | { providerID: string; model: string; variant?: string } }
           subagent_depth?: number
           location_idle_timeout?: string | false
-          machine_relays?: Array<string> | false
           policies?: Array<{
             action:
               | "provider.use"
               | "tool.use"
-              | "experimental.tool.auto"
-              | "experimental.permission.save"
-              | "experimental.server.pair"
               | "integration.connect"
               | "integration.use"
               | "mcp.use"
@@ -3041,7 +2793,7 @@ export type ConfigEntry =
     }
   | { type: "directory"; path: AbsolutePath }
 
-export type AutomationAction = AutomationActionPrompt | AutomationActionCode | AutomationActionShell
+export type AutomationAction = AutomationActionPrompt | AutomationActionCode
 
 export type UsageLimitsInfo = {
   workspace: { id: string; name?: string; usageURL: string }
@@ -3076,24 +2828,6 @@ export type SessionMessageAssistantTool = {
 
 export type FormFields = [FormField, ...Array<FormField>]
 
-export type SessionContextUsageBucket = {
-  id: SessionContextUsageBucketID
-  tokens: number
-  count: number
-  items: Array<SessionContextUsageBucketItem>
-  inTok?: number
-  outTok?: number
-}
-
-export type SessionContextUsageRawInfo = {
-  sessionID: SessionID
-  throughSeq: number
-  source: SessionContextUsagePromptSource
-  model?: ModelRef
-  measuredPrompt: number
-  parts: Array<SessionContextUsageRawPart>
-}
-
 export type SessionInboxItem =
   | { type: "user"; payload: SessionInboxUserPayload1; delivery: SessionInboxDelivery }
   | { type: "synthetic"; payload: SessionInboxSyntheticPayload1; delivery: SessionInboxDelivery }
@@ -3114,12 +2848,7 @@ export type SessionMessageAssistantTool1 = {
   time: { created: number; ran?: number; completed?: number }
 }
 
-export type GenerateVideoCompleted = { id: GenerateVideoID; status: "completed"; blobs: Array<BlobInfo> }
-
-export type BlobListResponse = {
-  data: Array<BlobInfo>
-  cursor: { previous?: BlobListCursor | undefined; next?: BlobListCursor | undefined }
-}
+export type GenerateVideoJob = GenerateVideoRunning | GenerateVideoCompleted | GenerateVideoError
 
 export type GenerateDecisionResult = {
   answers: Array<GenerateDecisionAnswer>
@@ -3136,20 +2865,14 @@ export type CredentialEntry = {
   value: CredentialValue
 }
 
-export type ExperimentalJobUpdated = {
-  id: EventID
-  created: number
-  metadata?: { [x: string]: any }
-  type: "experimental.job.updated"
-  location?: LocationRef
-  data: { info: JobInfo }
-}
-
 export type FormFields1 = [FormField1, ...Array<FormField1>]
 
-export type SpacePage = SpaceSnapshot | SpaceDelta
-
-export type PushInfo = { settings: PushSettings; devices: Array<PushDevice>; sessions: { [x: string]: PushBell } }
+export type MarketplaceView = {
+  state: MarketplaceState
+  listings: Array<MarketplaceListing>
+  errors: Array<MarketplaceLoadError>
+  cache: MarketplaceCacheSummary
+}
 
 export type AgentInfo = {
   id: AgentID
@@ -3157,7 +2880,6 @@ export type AgentInfo = {
   model?: ModelRef
   request: ProviderRequest
   system?: string
-  instructions?: string | { selected: string; unselected: string }
   description?: string
   mode: "subagent" | "primary" | "all"
   hidden: boolean
@@ -3187,7 +2909,6 @@ export type AutomationInfo = {
   lastRunAt?: number
   lastOutcome?: AutomationOutcome
   lastOutput?: string
-  running?: boolean
   state?: JsonValue
   time: { created: number; updated: number }
 }
@@ -3229,20 +2950,6 @@ export type IntegrationKeyMethod = { type: "key"; label?: string; form?: FormFie
 
 export type IntegrationExternalMethod = { id: IntegrationMethodID; type: "external"; label: string; form?: FormFields }
 
-export type SessionContextUsageInfo = {
-  sessionID: SessionID
-  throughSeq: number
-  compacted: boolean
-  compactionCount: number
-  estimatedTotal: number
-  window: SessionContextUsageWindow
-  cache: SessionContextUsageCache
-  media: SessionContextUsageMedia
-  prompt: SessionContextUsagePrompt
-  buckets: Array<SessionContextUsageBucket>
-  steps: Array<SessionContextUsageStep>
-}
-
 export type SessionInboxEnqueued = {
   id: EventID
   created: number
@@ -3258,11 +2965,21 @@ export type SessionMessageAssistantContentEncoded =
   | SessionMessageAssistantReasoning1
   | SessionMessageAssistantTool1
 
-export type GenerateVideoJob = GenerateVideoRunning | GenerateVideoCompleted | GenerateVideoError
+export type GenerateVideoGetResponse = { data: GenerateVideoJob }
 
 export type GenerateDecisionsResponse = { data: GenerateDecisionResult }
 
 export type FormInfo1 = { id: FormID; sessionID: string; title: string; metadata?: FormMetadata1; fields: FormFields1 }
+
+export type MarketplaceMutationResult =
+  | { ok: true; changed: boolean; view: MarketplaceView; connect_mcp: Array<string>; preserved: Array<string> }
+  | {
+      ok: false
+      reason: "conflict" | "revision" | "trust" | "not_found" | "materialization"
+      message: string
+      revision?: number
+      conflicts?: Array<MarketplaceConflict1>
+    }
 
 export type SessionMessageInfo =
   | SessionMessageAgentSelected
@@ -3293,8 +3010,6 @@ export type SessionMessageContentUpdated = {
   location?: LocationRef
   data: { sessionID: SessionID; messageID: SessionMessageID; content: Array<SessionMessageAssistantContentEncoded> }
 }
-
-export type GenerateVideoGetResponse = { data: GenerateVideoJob }
 
 export type FormCreated = {
   id: EventID
@@ -3358,7 +3073,6 @@ export type SessionEventDurable =
   | SessionToolInputStarted
   | SessionToolInputEnded
   | SessionToolCalled
-  | SessionToolDurable
   | SessionToolSuccess
   | SessionToolFailed
   | SessionRetryScheduled
@@ -3421,7 +3135,6 @@ export type V2Event =
   | SessionToolInputDelta
   | SessionToolInputEnded
   | SessionToolCalled
-  | SessionToolDurable
   | SessionToolProgress
   | SessionToolSuccess
   | SessionToolFailed
@@ -3454,12 +3167,10 @@ export type V2Event =
   | ShellCreated
   | ShellExited
   | ShellDeleted
-  | ExperimentalJobUpdated
   | FormCreated
   | FormReplied
   | FormCancelled
   | WebsearchUpdated
-  | ExperimentalPushUpdated
   | ArtifactUpdated
   | SessionStatusUpdated
   | SessionIdle
@@ -3473,9 +3184,6 @@ export type V2Event =
   | McpStatusChanged
   | McpResourcesChanged
   | ExperimentalMcpEvent
-  | ExperimentalSpaceResync
-  | ExperimentalSpaceUpdated
-  | ExperimentalSpaceDeleted
   | V2EventRpc
   | V2EventServerConnected
 
@@ -3493,10 +3201,6 @@ export const isInvalidRequestError = (value: unknown): value is InvalidRequestEr
 export type UnauthorizedError = { readonly _tag: "UnauthorizedError"; readonly message: string }
 export const isUnauthorizedError = (value: unknown): value is UnauthorizedError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "UnauthorizedError"
-
-export type ForbiddenError = { readonly _tag: "ForbiddenError"; readonly message: string }
-export const isForbiddenError = (value: unknown): value is ForbiddenError =>
-  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ForbiddenError"
 
 export type LocationNotFoundError = {
   readonly _tag: "LocationNotFoundError"
@@ -3558,10 +3262,6 @@ export type ConflictError = {
 }
 export const isConflictError = (value: unknown): value is ConflictError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ConflictError"
-
-export type SkillLoadError = { readonly _tag: "SkillLoadError"; readonly skill: string; readonly message: string }
-export const isSkillLoadError = (value: unknown): value is SkillLoadError =>
-  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "SkillLoadError"
 
 export type CommandNotFoundError = {
   readonly _tag: "CommandNotFoundError"
@@ -3672,6 +3372,10 @@ export type ProviderRequestError = {
 }
 export const isProviderRequestError = (value: unknown): value is ProviderRequestError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ProviderRequestError"
+
+export type ForbiddenError = { readonly _tag: "ForbiddenError"; readonly message: string }
+export const isForbiddenError = (value: unknown): value is ForbiddenError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ForbiddenError"
 
 export type VideoNotFoundError = {
   readonly _tag: "VideoNotFoundError"
@@ -3796,22 +3500,6 @@ export type ArtifactNotFoundError = {
 }
 export const isArtifactNotFoundError = (value: unknown): value is ArtifactNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ArtifactNotFoundError"
-
-export type MachineNotFoundError = {
-  readonly _tag: "MachineNotFoundError"
-  readonly machine: string
-  readonly message: string
-}
-export const isMachineNotFoundError = (value: unknown): value is MachineNotFoundError =>
-  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "MachineNotFoundError"
-
-export type PushDeviceNotFoundError = {
-  readonly _tag: "PushDeviceNotFoundError"
-  readonly deviceID: string
-  readonly message: string
-}
-export const isPushDeviceNotFoundError = (value: unknown): value is PushDeviceNotFoundError =>
-  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "PushDeviceNotFoundError"
 
 export type ShellNotFoundError = { readonly _tag: "ShellNotFoundError"; readonly id: string; readonly message: string }
 export const isShellNotFoundError = (value: unknown): value is ShellNotFoundError =>
@@ -4443,21 +4131,6 @@ export type ExperimentalSessionWaitInput = { readonly sessionID: string }
 
 export type ExperimentalSessionWaitOutput = void
 
-export type ExperimentalSessionContextUsageInput = {
-  readonly sessionID: string
-  readonly topItems?: number | undefined
-  readonly includeText?: boolean | undefined
-}
-
-export type ExperimentalSessionContextUsageOutput = { data: SessionContextUsageInfo }["data"]
-
-export type ExperimentalSessionContextRawInput = {
-  readonly sessionID: string
-  readonly includePrompt?: boolean | undefined
-}
-
-export type ExperimentalSessionContextRawOutput = { data: SessionContextUsageRawInfo }["data"]
-
 export type ExperimentalSessionInstructionsEntryListInput = { readonly sessionID: string }
 
 export type ExperimentalSessionInstructionsEntryListOutput = { data: Array<InstructionEntryInfo> }["data"]
@@ -4506,11 +4179,7 @@ export type MessageListOutput = SessionMessagesResponse
 
 export type ModelListInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly types?:
-    | ReadonlyArray<
-        "chat" | "decision" | "image" | "video" | "realtime" | "embedding" | "transcription" | (string & {})
-      >
-    | undefined
+  readonly types?: ReadonlyArray<"chat" | "decision" | "image" | "video" | (string & {})> | undefined
 }
 
 export type ModelListOutput = { location: LocationPublicRef; data: Array<ModelInfo> }
@@ -4913,7 +4582,7 @@ export type FileFindOutput = { location: LocationPublicRef; data: Array<FileSyst
 export type ExperimentalFileWriteInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly path: string
-  readonly payload: globalThis.Uint8Array | globalThis.Blob
+  readonly payload: globalThis.Uint8Array
 }
 
 export type ExperimentalFileWriteOutput = { location: LocationPublicRef; data: FileSystemWrite }
@@ -4939,14 +4608,6 @@ export type CommandListOutput = { location: LocationPublicRef; data: Array<Comma
 export type SkillListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type SkillListOutput = { location: LocationPublicRef; data: Array<SkillInfo> }
-
-export type ExperimentalSkillFileInput = {
-  readonly skillID: string
-  readonly location?: { readonly directory?: string | undefined } | undefined
-  readonly path: string
-}
-
-export type ExperimentalSkillFileOutput = globalThis.Uint8Array
 
 export type RpcCallInput = {
   readonly rpcID: string
@@ -5009,7 +4670,6 @@ export type EventSubscribeInput = {
         | "session.tool.input.delta"
         | "session.tool.input.ended"
         | "session.tool.called"
-        | "session.tool.durable"
         | "session.tool.progress"
         | "session.tool.success"
         | "session.tool.failed"
@@ -5042,12 +4702,10 @@ export type EventSubscribeInput = {
         | "shell.created"
         | "shell.exited"
         | "shell.deleted"
-        | "experimental.job.updated"
         | "form.created"
         | "form.replied"
         | "form.cancelled"
         | "websearch.updated"
-        | "experimental.push.updated"
         | "artifact.updated"
         | "session.status"
         | "session.idle"
@@ -5170,44 +4828,9 @@ export type ExperimentalMediaGetInput = { readonly hash: string }
 
 export type ExperimentalMediaGetOutput = globalThis.Uint8Array
 
-export type ExperimentalBlobListInput = {
-  readonly sessionID?: string | undefined
-  readonly mime?: string | undefined
-  readonly limit?: number | undefined
-  readonly cursor?: string | undefined
-}
+export type ExperimentalBlobGetInput = { readonly id: string }
 
-export type ExperimentalBlobListOutput = BlobListResponse
-
-export type ExperimentalBlobCreateInput = {
-  readonly name?: string | undefined
-  readonly sessionID?: string | undefined
-  readonly payload: globalThis.Uint8Array | globalThis.Blob
-}
-
-export type ExperimentalBlobCreateOutput = { data: BlobInfo }["data"]
-
-export type ExperimentalBlobGetInput = { readonly blobID: string }
-
-export type ExperimentalBlobGetOutput = { data: BlobInfo }["data"]
-
-export type ExperimentalBlobContentInput = { readonly blobID: string }
-
-export type ExperimentalBlobContentOutput = globalThis.Uint8Array
-
-export type ExperimentalBlobUpdateInput = {
-  readonly blobID: string
-  readonly name?: string | undefined
-  readonly metadata?: { readonly [x: string]: JsonValue } | undefined
-}
-
-export type ExperimentalBlobUpdateOutput = { data: BlobInfo }["data"]
-
-export type ExperimentalBlobRemoveInput = { readonly blobID: string }
-
-export type ExperimentalBlobRemoveOutput = void
-
-export type ExperimentalBrowserTunnelOutput = boolean
+export type ExperimentalBlobGetOutput = globalThis.Uint8Array
 
 export type ExperimentalAutomationCreateInput = {
   readonly sessionID?: string | undefined
@@ -5228,11 +4851,10 @@ export type ExperimentalAutomationCreateInput = {
         readonly type: "prompt"
         readonly prompt: string
         readonly to?:
-          | { readonly session: string; readonly subagent?: never; readonly model?: never }
-          | { readonly subagent: string; readonly session?: never; readonly model?: string }
+          | { readonly session: string; readonly subagent?: never }
+          | { readonly subagent: string; readonly session?: never }
       }
     | { readonly type: "code"; readonly code: string; readonly args?: JsonValue }
-    | { readonly type: "shell"; readonly command: string }
   readonly expires?: string | undefined
 }
 
@@ -5256,10 +4878,6 @@ export type ExperimentalAutomationPauseOutput = { data: AutomationInfo }["data"]
 export type ExperimentalAutomationResumeInput = { readonly automationID: string }
 
 export type ExperimentalAutomationResumeOutput = { data: AutomationInfo }["data"]
-
-export type ExperimentalAutomationRunInput = { readonly automationID: string }
-
-export type ExperimentalAutomationRunOutput = { data: AutomationInfo }["data"]
 
 export type ExperimentalAutomationDeleteInput = { readonly automationID: string }
 
@@ -5285,7 +4903,6 @@ export type ExperimentalArtifactsCreateInput = {
   readonly files: { readonly [x: string]: string }
   readonly entry?: string | undefined
   readonly provider?: string | undefined
-  readonly visibility?: ("local" | "private" | "public") | undefined
   readonly sessionID?: string | undefined
 }
 
@@ -5326,132 +4943,12 @@ export type ExperimentalArtifactsViewOutput = globalThis.Uint8Array
 
 export type ExperimentalJobListInput = {
   readonly sessionID?: string | undefined
-  readonly kind?: ("shell" | "subagent" | "image" | "video" | "codemode") | undefined
+  readonly kind?: ("shell" | "subagent" | "image" | "codemode") | undefined
   readonly status?: ("running" | "completed" | "error" | "cancelled") | undefined
   readonly descendants?: boolean | undefined
 }
 
 export type ExperimentalJobListOutput = { data: Array<JobInfo> }["data"]
-
-export type ExperimentalJobCancelInput = { readonly id: string }
-
-export type ExperimentalJobCancelOutput = void
-
-export type ExperimentalMachineListOutput = { data: Array<MachineInfo> }["data"]
-
-export type ExperimentalMachineAddInput = {
-  readonly name: string
-  readonly reach: ReadonlyArray<{ readonly type: "url"; readonly url: string }>
-  readonly replace?: boolean | undefined
-}
-
-export type ExperimentalMachineAddOutput = { data: MachineInvite }["data"]
-
-export type ExperimentalMachineRemoveInput = { readonly name: string }
-
-export type ExperimentalMachineRemoveOutput = void
-
-export type ExperimentalMachineUpdateInput = {
-  readonly name: string
-  readonly version?: string | undefined
-  readonly mode?: ("drain" | "force") | undefined
-}
-
-export type ExperimentalMachineUpdateOutput = { data: MachineUpdateResult }["data"]
-
-export type ExperimentalMachineFileTicketInput = { readonly path: string }
-
-export type ExperimentalMachineFileTicketOutput = { data: MachineFileTicket }["data"]
-
-export type ExperimentalMachineFileReadInput = { readonly path: string; readonly ticket?: string | undefined }
-
-export type ExperimentalMachineFileReadOutput = globalThis.Uint8Array
-
-export type ExperimentalMachineFileListInput = { readonly path: string }
-
-export type ExperimentalMachineFileListOutput = { data: Array<MachineFileEntry> }["data"]
-
-export type ExperimentalPushGetOutput = { data: PushInfo }["data"]
-
-export type ExperimentalPushDeviceRegisterInput = {
-  readonly deviceID: string
-  readonly callbackURL: string
-  readonly expiresAt: number
-  readonly publicKey: string
-  readonly platform: "android" | "ios"
-  readonly name: string
-  readonly settings?: { readonly default: "all" | "attention" | "none" } | undefined
-}
-
-export type ExperimentalPushDeviceRegisterOutput = { data: PushRegistered }["data"]
-
-export type ExperimentalPushDeviceRemoveInput = { readonly deviceID: string }
-
-export type ExperimentalPushDeviceRemoveOutput = void
-
-export type ExperimentalPushDeviceUpdateInput = {
-  readonly deviceID: string
-  readonly paused?: boolean | undefined
-  readonly settings?: { readonly default: "all" | "attention" | "none" } | undefined
-}
-
-export type ExperimentalPushDeviceUpdateOutput = { data: PushDevice }["data"]
-
-export type ExperimentalPushDeviceSessionSetInput = {
-  readonly deviceID: string
-  readonly sessionID: string
-  readonly level: "all" | "attention" | "none"
-  readonly until?: number | undefined
-}
-
-export type ExperimentalPushDeviceSessionSetOutput = { data: PushBell }["data"]
-
-export type ExperimentalPushDeviceSessionRemoveInput = { readonly deviceID: string; readonly sessionID: string }
-
-export type ExperimentalPushDeviceSessionRemoveOutput = void
-
-export type ExperimentalPushSessionSetInput = {
-  readonly sessionID: string
-  readonly level: "all" | "attention" | "none"
-  readonly until?: number | undefined
-}
-
-export type ExperimentalPushSessionSetOutput = { data: PushBell }["data"]
-
-export type ExperimentalPushSessionRemoveInput = { readonly sessionID: string }
-
-export type ExperimentalPushSessionRemoveOutput = void
-
-export type ExperimentalPushSettingsSetInput = { readonly paused: boolean; readonly until?: number | undefined }
-
-export type ExperimentalPushSettingsSetOutput = { data: PushSettings }["data"]
-
-export type ExperimentalSpaceWriteInput = {
-  readonly changes: ReadonlyArray<{ readonly space: string; readonly key: string; readonly value: string | null }>
-}
-
-export type ExperimentalSpaceWriteOutput = {
-  spaces: Array<{ space: SpaceName; revision: SpaceRevision; cursor: SpaceCursor }>
-}
-
-export type ExperimentalSpaceSyncInput = {
-  readonly spaces: ReadonlyArray<{ readonly space: string; readonly cursor?: string }>
-}
-
-export type ExperimentalSpaceSyncOutput = { pages: Array<SpacePage> }
-
-export type ExperimentalSpaceSubscribeInput = {
-  readonly stream: string
-  readonly spaces: ReadonlyArray<{ readonly space: string; readonly cursor: string }>
-}
-
-export type ExperimentalSpaceSubscribeOutput = void
-
-export type ExperimentalSpaceUnsubscribeInput = { readonly stream: string; readonly spaces: ReadonlyArray<string> }
-
-export type ExperimentalSpaceUnsubscribeOutput = void
-
-export type ExperimentalSpaceResetOutput = void
 
 export type ShellListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
@@ -5596,22 +5093,115 @@ export type ExperimentalUsageLimitsInput = {
 
 export type ExperimentalUsageLimitsOutput = { location: LocationPublicRef; data: UsageLimitsInfo | null }
 
-export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
-
-export type ExperimentalFlagGetOutput = { location: LocationPublicRef; data: { [x: string]: boolean } }
-
 export type ConfigGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ConfigGetOutput = Array<ConfigEntry>
 
 export type ConfigShellsOutput = Array<ConfigShellOption>
 
-export type ExperimentalConfigUpdateInput = {
-  readonly shell?: string | null | undefined
-  readonly agents?: { readonly title?: { readonly model?: string | null } } | undefined
-}
+export type ExperimentalConfigUpdateInput = { readonly shell: string | null }
 
 export type ExperimentalConfigUpdateOutput = void
+
+export type ExperimentalMarketplaceGetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMarketplaceGetOutput = MarketplaceView
+
+export type ExperimentalMarketplaceRefreshInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMarketplaceRefreshOutput = MarketplaceView
+
+export type ExperimentalMarketplacePlanInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly key: string
+}
+
+export type ExperimentalMarketplacePlanOutput = MarketplacePlanResult
+
+export type ExperimentalMarketplaceInstallInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly key: string
+  readonly expected_revision: number
+  readonly force?: boolean | undefined
+  readonly accept_untrusted?: boolean | undefined
+}
+
+export type ExperimentalMarketplaceInstallOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceUpdateAllInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+  readonly force?: boolean | undefined
+  readonly accept_untrusted?: boolean | undefined
+}
+
+export type ExperimentalMarketplaceUpdateAllOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceUninstallInput = {
+  readonly key: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+}
+
+export type ExperimentalMarketplaceUninstallOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceToggleInput = {
+  readonly key: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+  readonly component: "package" | "skill" | "mcp"
+  readonly id?: string | undefined
+  readonly enabled: boolean
+}
+
+export type ExperimentalMarketplaceToggleOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceSourceAddInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+  readonly url: string
+  readonly name?: string | undefined
+  readonly trust?: "community" | "private" | undefined
+  readonly headers?: { readonly [x: string]: string } | undefined
+}
+
+export type ExperimentalMarketplaceSourceAddOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceSourceToggleInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+  readonly enabled: boolean
+}
+
+export type ExperimentalMarketplaceSourceToggleOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceSourceRemoveInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+}
+
+export type ExperimentalMarketplaceSourceRemoveOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceProfileExportInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly name?: string | undefined
+  readonly description?: string | undefined
+}
+
+export type ExperimentalMarketplaceProfileExportOutput = MarketplaceProfile
+
+export type ExperimentalMarketplaceCachePruneInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly max_age_days?: number | undefined
+}
+
+export type ExperimentalMarketplaceCachePruneOutput = MarketplaceCacheSummary
 
 /** @deprecated Use `ExperimentalSessionStatsInput`. Removed in the next minor. */
 export type SessionStatsInput = ExperimentalSessionStatsInput

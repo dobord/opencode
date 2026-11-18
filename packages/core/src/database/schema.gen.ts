@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 import type { DatabaseMigration } from "./migration.js"
 
-const schema: Omit<DatabaseMigration.Imperative, "id"> = {
+const schema: Omit<DatabaseMigration.Migration, "id"> = {
   up(tx) {
     return Effect.gen(function* () {
       yield* tx.run(`
@@ -38,24 +38,6 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
-        CREATE TABLE \`artifact\` (
-          \`id\` text PRIMARY KEY,
-          \`project_id\` text NOT NULL,
-          \`session_id\` text,
-          \`directory\` text NOT NULL,
-          \`provider\` text NOT NULL,
-          \`title\` text NOT NULL,
-          \`entry\` text NOT NULL,
-          \`url\` text NOT NULL,
-          \`visibility\` text,
-          \`destination\` text,
-          \`manifest\` text DEFAULT '{"spa":false,"bindings":[],"crons":[]}' NOT NULL,
-          \`receipt\` text,
-          \`time_created\` integer NOT NULL,
-          \`time_updated\` integer NOT NULL
-        );
-      `)
-      yield* tx.run(`
         CREATE TABLE \`automation\` (
           \`id\` text PRIMARY KEY,
           \`project_id\` text NOT NULL,
@@ -79,48 +61,6 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
           \`event_position\` text,
           \`time_created\` integer NOT NULL,
           \`time_updated\` integer NOT NULL
-        );
-      `)
-      yield* tx.run(`
-        CREATE TABLE \`blob_v2\` (
-          \`id\` text PRIMARY KEY,
-          \`session_id\` text,
-          \`hash\` text NOT NULL,
-          \`mime\` text NOT NULL,
-          \`bytes\` integer NOT NULL,
-          \`name\` text,
-          \`width\` integer,
-          \`height\` integer,
-          \`duration_ms\` integer,
-          \`metadata\` text,
-          \`time_created\` integer NOT NULL,
-          \`time_updated\` integer NOT NULL
-        );
-      `)
-      yield* tx.run(`
-        CREATE TABLE \`codemode_repl_blob_ref\` (
-          \`session_id\` text NOT NULL,
-          \`hash\` text NOT NULL,
-          CONSTRAINT \`codemode_repl_blob_ref_pk\` PRIMARY KEY(\`session_id\`, \`hash\`),
-          CONSTRAINT \`fk_codemode_repl_blob_ref_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE
-        );
-      `)
-      yield* tx.run(`
-        CREATE TABLE \`codemode_repl_blob\` (
-          \`hash\` text PRIMARY KEY,
-          \`bytes\` integer NOT NULL,
-          \`data\` blob NOT NULL
-        );
-      `)
-      yield* tx.run(`
-        CREATE TABLE \`codemode_repl_session\` (
-          \`session_id\` text PRIMARY KEY,
-          \`visible_seq\` integer NOT NULL,
-          \`root_blob\` blob NOT NULL,
-          \`bytes\` integer NOT NULL,
-          \`metadata\` text,
-          \`time_updated\` integer NOT NULL,
-          CONSTRAINT \`fk_codemode_repl_session_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE
         );
       `)
       yield* tx.run(`
@@ -179,10 +119,60 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
-        CREATE TABLE \`machine\` (
+        CREATE TABLE \`marketplace_artifact\` (
+          \`digest\` text PRIMARY KEY,
+          \`size\` integer NOT NULL,
+          \`media_type\` text,
+          \`kind\` text NOT NULL,
+          \`source_url\` text,
+          \`time_created\` integer NOT NULL,
+          \`time_accessed\` integer NOT NULL
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`marketplace_fetch\` (
+          \`key\` text PRIMARY KEY,
+          \`url\` text NOT NULL,
+          \`digest\` text NOT NULL,
+          \`etag\` text,
+          \`last_modified\` text,
+          \`status\` integer NOT NULL,
+          \`time_fetched\` integer NOT NULL,
+          CONSTRAINT \`fk_marketplace_fetch_digest_marketplace_artifact_digest_fk\` FOREIGN KEY (\`digest\`) REFERENCES \`marketplace_artifact\`(\`digest\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`marketplace_install\` (
+          \`key\` text PRIMARY KEY,
+          \`data\` text NOT NULL,
+          \`position\` integer NOT NULL,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`marketplace_materialization\` (
+          \`digest\` text PRIMARY KEY,
+          \`path\` text NOT NULL,
+          \`artifacts\` text NOT NULL,
+          \`time_created\` integer NOT NULL,
+          \`time_accessed\` integer NOT NULL
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`marketplace_registry\` (
+          \`id\` integer PRIMARY KEY,
+          \`revision\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`marketplace_source\` (
           \`id\` text PRIMARY KEY,
-          \`key\` text,
-          \`time_created\` integer NOT NULL
+          \`data\` text NOT NULL,
+          \`position\` integer NOT NULL,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL
         );
       `)
       yield* tx.run(`
@@ -282,7 +272,6 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
           \`type\` text NOT NULL,
           \`payload\` text NOT NULL,
           \`delivery\` text NOT NULL,
-          \`wake_on_restart\` integer DEFAULT false NOT NULL,
           \`enqueued_seq\` integer NOT NULL,
           \`time_created\` integer NOT NULL,
           CONSTRAINT \`fk_session_inbox_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE
@@ -358,15 +347,6 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
-        CREATE TABLE \`space\` (
-          \`space\` text NOT NULL,
-          \`key\` text NOT NULL,
-          \`value\` text,
-          \`revision\` integer NOT NULL,
-          CONSTRAINT \`space_pk\` PRIMARY KEY(\`space\`, \`key\`)
-        );
-      `)
-      yield* tx.run(`
         CREATE TABLE \`workspace\` (
           \`id\` text PRIMARY KEY,
           \`provider\` text NOT NULL,
@@ -385,24 +365,26 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
           CONSTRAINT \`fk_worktree_project_id_project_id_fk\` FOREIGN KEY (\`project_id\`) REFERENCES \`project\`(\`id\`) ON DELETE CASCADE
         );
       `)
-      yield* tx.run(`CREATE INDEX \`artifact_project_idx\` ON \`artifact\` (\`project_id\`,\`time_updated\`);`)
-      yield* tx.run(`CREATE INDEX \`artifact_session_idx\` ON \`artifact\` (\`session_id\`);`)
       yield* tx.run(`CREATE INDEX \`automation_project_idx\` ON \`automation\` (\`project_id\`);`)
       yield* tx.run(`CREATE INDEX \`automation_session_idx\` ON \`automation\` (\`session_id\`);`)
       yield* tx.run(
         `CREATE INDEX \`automation_active_idx\` ON \`automation\` (\`next_due_at\`) WHERE "automation"."status" = 'active';`,
       )
-      yield* tx.run(`CREATE INDEX \`blob_v2_hash_idx\` ON \`blob_v2\` (\`hash\`);`)
-      yield* tx.run(
-        `CREATE INDEX \`blob_v2_session_idx\` ON \`blob_v2\` (\`session_id\`,\`time_created\`) WHERE "blob_v2"."session_id" is not null;`,
-      )
-      yield* tx.run(`CREATE INDEX \`codemode_repl_blob_ref_hash_idx\` ON \`codemode_repl_blob_ref\` (\`hash\`);`)
       yield* tx.run(`CREATE UNIQUE INDEX \`event_aggregate_seq_idx\` ON \`event\` (\`aggregate_id\`,\`seq\`);`)
       yield* tx.run(`CREATE INDEX \`event_aggregate_type_seq_idx\` ON \`event\` (\`aggregate_id\`,\`type\`,\`seq\`);`)
       yield* tx.run(`CREATE INDEX \`job_session_idx\` ON \`job\` (\`session_id\`);`)
       yield* tx.run(`CREATE INDEX \`job_child_session_idx\` ON \`job\` (\`child_session_id\`);`)
       yield* tx.run(`CREATE INDEX \`job_id_idx\` ON \`job\` (\`id\`);`)
-      yield* tx.run(`CREATE UNIQUE INDEX \`machine_key_idx\` ON \`machine\` (\`key\`);`)
+      yield* tx.run(
+        `CREATE INDEX \`marketplace_artifact_accessed_idx\` ON \`marketplace_artifact\` (\`time_accessed\`);`,
+      )
+      yield* tx.run(`CREATE INDEX \`marketplace_fetch_digest_idx\` ON \`marketplace_fetch\` (\`digest\`);`)
+      yield* tx.run(`CREATE INDEX \`marketplace_fetch_time_idx\` ON \`marketplace_fetch\` (\`time_fetched\`);`)
+      yield* tx.run(`CREATE INDEX \`marketplace_install_position_idx\` ON \`marketplace_install\` (\`position\`);`)
+      yield* tx.run(
+        `CREATE INDEX \`marketplace_materialization_accessed_idx\` ON \`marketplace_materialization\` (\`time_accessed\`);`,
+      )
+      yield* tx.run(`CREATE INDEX \`marketplace_source_position_idx\` ON \`marketplace_source\` (\`position\`);`)
       yield* tx.run(
         `CREATE UNIQUE INDEX \`permission_project_action_resource_idx\` ON \`permission\` (\`project_id\`,\`action\`,\`resource\`);`,
       )
@@ -429,18 +411,9 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
       )
       yield* tx.run(`CREATE INDEX \`session_v2_project_idx\` ON \`session_v2\` (\`project_id\`);`)
       yield* tx.run(`CREATE INDEX \`session_v2_workspace_idx\` ON \`session_v2\` (\`workspace_id\`);`)
-      yield* tx.run(
-        `CREATE INDEX \`session_v2_parent_time_updated_idx\` ON \`session_v2\` (\`parent_id\`,\`time_updated\`);`,
-      )
+      yield* tx.run(`CREATE INDEX \`session_v2_parent_idx\` ON \`session_v2\` (\`parent_id\`);`)
       yield* tx.run(
         `CREATE INDEX \`session_v2_time_suspended_idx\` ON \`session_v2\` (\`time_suspended\`) WHERE "session_v2"."time_suspended" is not null;`,
-      )
-      yield* tx.run(`CREATE INDEX \`space_revision_idx\` ON \`space\` (\`space\`,\`revision\`);`)
-      yield* tx.run(
-        `CREATE INDEX \`space_live_idx\` ON \`space\` (\`space\`,\`revision\`) WHERE "space"."value" is not null;`,
-      )
-      yield* tx.run(
-        `CREATE INDEX \`space_tombstone_idx\` ON \`space\` (\`space\`,\`revision\`,\`value\`) WHERE "space"."value" is null;`,
       )
     })
   },

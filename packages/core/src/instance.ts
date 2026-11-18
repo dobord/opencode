@@ -60,6 +60,7 @@ import { McpTool } from "./tool/mcp.js"
 import { Tool } from "./tool.js"
 import { ToolOutput } from "./tool-output.js"
 import { Vcs } from "./vcs.js"
+import { MarketplaceService } from "./marketplace/service.js"
 
 export * as Instance from "./instance.js"
 export { Service, node, type Interface } from "./instance/service.js"
@@ -71,6 +72,7 @@ const nodes = [
   Environment.node,
   Environments.node,
   Config.node,
+  MarketplaceService.node,
   Flag.node,
   Agent.node,
   Artifact.node,
