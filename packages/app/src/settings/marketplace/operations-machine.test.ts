@@ -10,6 +10,7 @@ const cached: View = {
   errors: [],
   cache: { root: "cache", objects: 0, total_bytes: 0, fetch_entries: 0, materializations: 0 },
 }
+
 const operation = (status: "queued" | "succeeded", version: number) =>
   Schema.decodeUnknownSync(MarketplaceOperation.Info)({
     id: "mop_123456abcdef12345678901234",
@@ -25,12 +26,14 @@ const operation = (status: "queued" | "succeeded", version: number) =>
 test("merges reconnect snapshots without regressing a newer terminal event", () => {
   const loading = transition(initial(), { type: "load", location: { directory: "/project" } })
   const finished = transition(loading, { type: "updated", operation: operation("succeeded", 3) })
+
   const ready = transition(finished, {
     type: "loaded",
     attempt: loading.attempt,
     view: cached,
     operations: [operation("queued", 0)],
   })
+
   expect(ready.operations[operation("queued", 0).id].status).toBe("succeeded")
   expect(transition(ready, { type: "updated", operation: operation("queued", 1) })).toBe(ready)
   expect(view(ready)).toBe(cached)
@@ -44,12 +47,14 @@ test("claims a resource synchronously while leaving independent resources availa
     first,
   )
   const second = transition(first, { type: "submit", key: "other", id: "independent", signature: "install:other" })
+
   const accepted = transition(second, {
     type: "accepted",
     key: "package",
     id: "request",
     operation: operation("queued", 0),
   })
+
   expect(accepted.requests.package).toBeUndefined()
   expect(pending(accepted, "package")).toBe(true)
   expect(pending(accepted, "other")).toBe(true)

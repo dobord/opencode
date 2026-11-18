@@ -5,16 +5,21 @@ import { active, type Operation } from "./operations-machine"
 
 export function OperationStatus(props: { operation: Accessor<Operation> }) {
   const language = useLanguage()
+
   const progress = () => {
     const operation = props.operation()
+
     return operation.status === "running" || operation.status === "cancelling" ? operation.progress : undefined
   }
+
   const label = () => {
     const operation = props.operation()
+
     return operation.status === "running"
       ? language.t(`marketplace.operations.phase.${operation.phase}`)
       : language.t(`marketplace.operations.status.${operation.status}`)
   }
+
   return (
     <div class="flex flex-wrap items-center gap-2 text-13 leading-[var(--line-height-compact)]">
       <Show when={active(props.operation())}>

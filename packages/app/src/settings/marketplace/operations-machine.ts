@@ -2,7 +2,9 @@ import type { MarketplaceOperation } from "@opencode/schema/marketplace-operatio
 import type { View } from "./machine"
 
 export type Operation = typeof MarketplaceOperation.Info.Encoded
+
 export type Command = MarketplaceOperation.Command
+
 type Base = {
   attempt: number
   operations: Record<string, Operation>
@@ -13,6 +15,7 @@ type Base = {
   >
   open: boolean
 }
+
 export type State = Base &
   (
     | { status: "idle" }
@@ -22,6 +25,7 @@ export type State = Base &
     | { status: "unavailable"; location: { directory: string } }
     | { status: "disposed" }
   )
+
 export type Event =
   | { type: "load"; location: { directory: string } }
   | { type: "loaded"; attempt: number; view: View; operations: Operation[] }
@@ -35,11 +39,14 @@ export type Event =
   | { type: "disposed" }
 
 export const initial = (): State => ({ status: "idle", attempt: 0, operations: {}, requests: {}, open: false })
+
 export const active = (operation: Operation) =>
   operation.status === "queued" || operation.status === "running" || operation.status === "cancelling"
+
 export const cancellable = (operation: Operation) =>
   operation.status === "queued" ||
   (operation.status === "running" && operation.phase !== "applying" && operation.phase !== "refreshing-config")
+
 export const resource = (command: Command) =>
   "key" in command
     ? command.key
@@ -48,16 +55,22 @@ export const resource = (command: Command) =>
       : command.kind === "source-add"
         ? command.url
         : command.kind
+
 export const view = (state: State) => ("view" in state ? state.view : undefined)
+
 export const location = (state: State) => ("location" in state ? state.location : undefined)
+
 export const pending = (state: State, key: string) =>
   state.requests[key]?.status === "pending" ||
   Object.values(state.operations).some((operation) => active(operation) && (operation.target ?? operation.kind) === key)
 
 export function transition(state: State, event: Event): State {
   if (state.status === "disposed") return state
+
   if (event.type === "disposed") return { ...state, status: "disposed" }
+
   if (event.type === "open") return { ...state, open: event.open }
+
   if (event.type === "load")
     return {
       ...state,
@@ -66,19 +79,25 @@ export function transition(state: State, event: Event): State {
       location: event.location,
       view: location(state)?.directory === event.location.directory ? view(state) : undefined,
     }
+
   if (event.type === "updated") {
     if ((state.operations[event.operation.id]?.version ?? -1) >= event.operation.version) return state
+
     return { ...state, operations: { ...state.operations, [event.operation.id]: event.operation } }
   }
+
   if (event.type === "submit") {
     if (pending(state, event.key)) return state
+
     return {
       ...state,
       requests: { ...state.requests, [event.key]: { status: "pending", id: event.id, signature: event.signature } },
     }
   }
+
   if (event.type === "accepted" || event.type === "rejected" || event.type === "completed") {
     if (state.requests[event.key]?.id !== event.id) return state
+
     if (event.type === "rejected")
       return {
         ...state,
@@ -93,22 +112,28 @@ export function transition(state: State, event: Event): State {
         },
       }
     const { [event.key]: _request, ...requests } = state.requests
+
     if (event.type === "completed") return { ...state, requests }
+
     return transition({ ...state, requests }, { type: "updated", operation: event.operation })
   }
+
   if (state.status !== "loading" || event.attempt !== state.attempt) return state
+
   if (event.type === "failed")
     return event.unavailable ? { ...state, status: "unavailable" } : { ...state, status: "failed", error: event.error }
+
   return {
     ...state,
     status: "ready",
     view: event.view,
     operations: event.operations.reduce(
-      (operations, operation) =>
-        (operations[operation.id]?.version ?? -1) >= operation.version
-          ? operations
-          : { ...operations, [operation.id]: operation },
-      state.operations,
+      (operations, operation) => {
+        if ((operations[operation.id]?.version ?? -1) < operation.version) operations[operation.id] = operation
+
+        return operations
+      },
+      { ...state.operations },
     ),
   }
 }

@@ -4441,6 +4441,158 @@
       "name": "marketplace_operation_request_id_unique",
       "entityType": "uniques",
       "table": "marketplace_operation"
+    },
+    {
+      "name": "account_state",
+      "entityType": "tables"
+    },
+    {
+      "name": "account",
+      "entityType": "tables"
+    },
+    {
+      "name": "control_account",
+      "entityType": "tables"
+    },
+    {
+      "name": "artifact",
+      "entityType": "tables"
+    },
+    {
+      "name": "automation",
+      "entityType": "tables"
+    },
+    {
+      "name": "blob_v2",
+      "entityType": "tables"
+    },
+    {
+      "name": "codemode_repl_blob_ref",
+      "entityType": "tables"
+    },
+    {
+      "name": "codemode_repl_blob",
+      "entityType": "tables"
+    },
+    {
+      "name": "codemode_repl_session",
+      "entityType": "tables"
+    },
+    {
+      "name": "credential",
+      "entityType": "tables"
+    },
+    {
+      "name": "event_sequence",
+      "entityType": "tables"
+    },
+    {
+      "name": "event",
+      "entityType": "tables"
+    },
+    {
+      "name": "job",
+      "entityType": "tables"
+    },
+    {
+      "name": "kv",
+      "entityType": "tables"
+    },
+    {
+      "name": "machine",
+      "entityType": "tables"
+    },
+    {
+      "name": "marketplace_artifact",
+      "entityType": "tables"
+    },
+    {
+      "name": "marketplace_fetch",
+      "entityType": "tables"
+    },
+    {
+      "name": "marketplace_install",
+      "entityType": "tables"
+    },
+    {
+      "name": "marketplace_materialization",
+      "entityType": "tables"
+    },
+    {
+      "name": "marketplace_operation",
+      "entityType": "tables"
+    },
+    {
+      "name": "marketplace_registry",
+      "entityType": "tables"
+    },
+    {
+      "name": "marketplace_source_status",
+      "entityType": "tables"
+    },
+    {
+      "name": "marketplace_source",
+      "entityType": "tables"
+    },
+    {
+      "name": "permission",
+      "entityType": "tables"
+    },
+    {
+      "name": "project_directory",
+      "entityType": "tables"
+    },
+    {
+      "name": "project",
+      "entityType": "tables"
+    },
+    {
+      "name": "blob_ref",
+      "entityType": "tables"
+    },
+    {
+      "name": "blob",
+      "entityType": "tables"
+    },
+    {
+      "name": "instruction_blob",
+      "entityType": "tables"
+    },
+    {
+      "name": "instruction_entry",
+      "entityType": "tables"
+    },
+    {
+      "name": "instruction_state",
+      "entityType": "tables"
+    },
+    {
+      "name": "session_inbox",
+      "entityType": "tables"
+    },
+    {
+      "name": "session_message",
+      "entityType": "tables"
+    },
+    {
+      "name": "session_part",
+      "entityType": "tables"
+    },
+    {
+      "name": "session_v2",
+      "entityType": "tables"
+    },
+    {
+      "name": "space",
+      "entityType": "tables"
+    },
+    {
+      "name": "workspace",
+      "entityType": "tables"
+    },
+    {
+      "name": "worktree",
+      "entityType": "tables"
     }
   ],
   "renames": []

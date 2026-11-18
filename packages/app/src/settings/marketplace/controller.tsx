@@ -36,11 +36,13 @@ export function createMarketplaceController(
     if (!target || lifetime.signal.aborted) return
     dispatch({ type: "load", location: target })
     const attempt = state().attempt
+
     try {
       const [view, operations] = await Promise.all([
         api().snapshot({ location: target }, options()),
         api().operations.list({ location: target }, options()),
       ])
+
       dispatch({ type: "loaded", attempt, view, operations })
     } catch (error) {
       dispatch({
@@ -63,6 +65,7 @@ export function createMarketplaceController(
     if (state().status === "disposed") return
     const previous = state().operations[operation.id]
     dispatch({ type: "updated", operation })
+
     if (!previous && notify && owner)
       runWithOwner(owner, () =>
         notifications.add(
@@ -92,6 +95,7 @@ export function createMarketplaceController(
           ),
         ),
       )
+
     if (!active(operation) && (!previous || previous.version < operation.version)) void load()
   }
 
@@ -99,13 +103,16 @@ export function createMarketplaceController(
   createEffect(() => {
     sdk.connection.attempt()
     const target = currentLocation()
+
     // The app uses an empty directory for the server's default Location on Home.
     if (target) untrack(() => void load(target))
   })
+
   // SSE owns normal progress. A slow fallback also repairs a terminal snapshot missed during a broken stream.
   const timer = setInterval(() => {
     if (Object.values(state().operations).some(active) && sdk.connection.status() !== "connected") void load()
   }, 15_000)
+
   onCleanup(() => {
     clearInterval(timer)
     lifetime.abort()
@@ -121,12 +128,15 @@ export function createMarketplaceController(
     dismissRequest: (key: string, id: string) => dispatch({ type: "completed", key, id }),
     async exportProfile() {
       const target = location(state())
+
       if (!target || pending(state(), "profile")) return
       const id = uuid()
       dispatch({ type: "submit", key: "profile", id, signature: "profile" })
+
       try {
         const profile = await api().profileExport({ location: target }, options())
         dispatch({ type: "completed", key: "profile", id })
+
         return profile
       } catch (error) {
         dispatch({ type: "rejected", key: "profile", id, error: formatServerError(error, language.t) })
@@ -135,15 +145,18 @@ export function createMarketplaceController(
     async submit(command: Command, target = location(state())) {
       if (!target || lifetime.signal.aborted) return
       const key = resource(command)
+
       if (pending(state(), key)) return
       const previous = state().requests[key]
       const signature = JSON.stringify(command)
       const id = previous?.status === "failed" && previous.signature === signature ? previous.id : uuid()
       dispatch({ type: "submit", key, id, signature })
+
       try {
         const operation = await api().operations.create({ location: target, request_id: id, command }, options())
         updated(operation, true)
         dispatch({ type: "accepted", key, id, operation })
+
         return operation
       } catch (error) {
         dispatch({ type: "rejected", key, id, error: formatServerError(error, language.t) })
