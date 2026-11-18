@@ -28,6 +28,8 @@ import { WellKnown } from "./wellknown.js"
 import { AppProcess } from "@opencode/util/process"
 import { ChildProcess } from "effect/process"
 import { ConfigHost } from "#config-host"
+import { MarketplaceRegistry } from "./marketplace/registry.js"
+import { composeMarketplaceConfig } from "./marketplace/overlay.js"
 
 const decodeOptions = { errors: "all", onExcessProperty: "ignore" } as const
 const decodeInfo = Schema.decodeUnknownOption(Info, decodeOptions)
@@ -52,6 +54,8 @@ export type IntegrationResult = ConfigIntegration.IntegrationResult
 export interface Interface {
   /** Returns location config documents and discovery sources from lowest to highest priority. */
   readonly entries: () => Effect.Effect<Entry[]>
+  /** Reload externally persisted contributions, including Marketplace installations. */
+  readonly refresh?: () => Effect.Effect<void>
   /** Compatibility roots consumed by internal compatibility plugins. */
   readonly compatibility?: () => Effect.Effect<{
     readonly claude: readonly AbsolutePath[]
@@ -91,6 +95,9 @@ export const Options = Schema.Struct({
 export type Options = typeof Options.Type
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Config") {}
+
+/** Identifies the derived contribution so conflict checks can compare against user-owned documents only. */
+export class MarketplaceDocument extends Document {}
 
 export interface TestInterface extends Interface {
   /** Replaces the entries returned by subsequent entries() calls. */
@@ -157,6 +164,7 @@ export const layer = (options?: Options) =>
       const processes = yield* AppProcess.Service
       const app = yield* App.Service
       const overrides = yield* FlagResolve.Overrides
+      const marketplace = yield* MarketplaceRegistry.Service
       const integrations = new Map<string, ConfigIntegration.Document>()
       // Integrations set their documents from outside this layer, so their reloads run with its services.
       const context = yield* Effect.context<FSUtil.Service | Global.Service | Location.Service>()
@@ -422,6 +430,11 @@ export const layer = (options?: Options) =>
             ),
           ),
         )
+        const marketplaceOverlay = composeMarketplaceConfig({}, yield* marketplace.read())
+        delete marketplaceOverlay.marketplace
+        const contribution = Object.keys(marketplaceOverlay).length
+          ? yield* parseInfo(JSON.stringify(marketplaceOverlay), "marketplace")
+          : undefined
         const below = [
           ...managedPolicies,
           ...integrated.map((result) => result.document),
@@ -431,7 +444,11 @@ export const layer = (options?: Options) =>
           ...direct,
           ...projectSupplementary,
         ]
-        const above = [...content, ...managedSettings]
+        const above = [
+          ...content,
+          ...(contribution ? [new MarketplaceDocument({ type: "document", info: contribution })] : []),
+          ...managedSettings,
+        ]
         // Config can't read the Flag service, which reads Config, so it resolves project_overlay from everything but
         // the overlay itself.
         const overlay = FlagResolve.resolve({ entries: [...below, ...above], channel: app.channel, overrides })
@@ -509,6 +526,10 @@ export const layer = (options?: Options) =>
       const reload = () => reloadLock.withPermit(reloadUnlocked())
 
       // Subscribe eagerly so synchronous watch readiness isn't dropped.
+      yield* marketplace.changes().pipe(
+        Stream.runForEach(() => reload()),
+        Effect.forkScoped({ startImmediately: true }),
+      )
       const pendingReloads = yield* PubSub.subscribe(reloads)
       yield* Stream.fromSubscription(pendingReloads).pipe(
         Stream.debounce(options?.debounce ?? "100 millis"),
@@ -594,6 +615,7 @@ export const layer = (options?: Options) =>
           }),
         changes: () => Stream.fromPubSub(updates),
         update,
+        refresh: () => reload().pipe(Effect.provide(context)),
         integration: Effect.fn("Config.integration")(
           function* (integrationID, document) {
             if (!isDeepStrictEqual(integrations.get(integrationID), document)) {
@@ -639,6 +661,7 @@ export function configured(options?: Options) {
       WellKnown.node,
       AppProcess.node,
       App.node,
+      MarketplaceRegistry.node,
     ],
   })
 }
