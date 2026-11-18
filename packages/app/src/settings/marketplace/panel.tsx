@@ -1,4 +1,5 @@
 import { Button } from "@opencode/ui/button"
+import { Match } from "effect"
 import { Dialog, DialogHeader, DialogTitle } from "@opencode/ui/dialog"
 import { Loader } from "@opencode/ui/loader"
 import { Switch } from "@opencode/ui/switch"
@@ -8,6 +9,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
 import { useServer } from "@/runtime/server/current"
 import { BackgroundMarketplacePanel } from "./background-panel"
+import { MarketplaceLogo } from "./logo"
 import { formatServerError } from "@/runtime/server/errors"
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -15,6 +17,7 @@ import { busy, transition, type Event, type Listing, type State, type View } fro
 
 export function DialogMarketplace() {
   const language = useLanguage()
+
   return (
     <Dialog size="large">
       <DialogHeader>
@@ -31,6 +34,7 @@ export function MarketplacePanel() {
   onMount(() => {
     if (controller.state().status === "idle") void controller.load(data.location.default())
   })
+
   return (
     <Show when={controller.state().status !== "unavailable"} fallback={<LegacyMarketplacePanel />}>
       <BackgroundMarketplacePanel />
@@ -55,14 +59,15 @@ function LegacyMarketplacePanel() {
   const view = () => state().view
   const revision = () => view()?.state.revision ?? 0
   const disabled = () => busy(state())
+
   const listings = () =>
     (view()?.listings ?? []).filter(
       (listing) =>
-        (form.tab === "discover"
-          ? !listing.orphaned
-          : form.tab === "updates"
-            ? listing.status === "update"
-            : listing.status !== "available") &&
+        Match.value(form.tab).pipe(
+          Match.when("discover", () => !listing.orphaned),
+          Match.when("updates", () => listing.status === "update"),
+          Match.orElse(() => listing.status !== "available"),
+        ) &&
         `${listing.item.name} ${listing.item.description} ${listing.item.kind}`
           .toLowerCase()
           .includes(form.query.toLowerCase()),
@@ -73,6 +78,7 @@ function LegacyMarketplacePanel() {
     dispatch({ type: "start" })
     const attempt = state().attempt
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(timeout)])
+
     try {
       dispatch({ type: "loaded", attempt, view: await task(signal) })
     } catch (error) {
@@ -87,6 +93,7 @@ function LegacyMarketplacePanel() {
     if (disabled()) return
     dispatch({ type: "start" })
     const attempt = state().attempt
+
     try {
       const result = await client.plan(
         { location: location(), key: listing.key },
@@ -94,6 +101,7 @@ function LegacyMarketplacePanel() {
           signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(60_000)]),
         },
       )
+
       if (!result.ok) throw new Error(result.message)
       dispatch({ type: "planned", attempt, listing, plan: result })
     } catch (error) {
@@ -103,7 +111,9 @@ function LegacyMarketplacePanel() {
 
   const mutation = async (request: ReturnType<typeof client.install>) => {
     const result = await request
+
     if (!result.ok) throw new Error(result.message)
+
     return result.view
   }
 
@@ -145,6 +155,7 @@ function LegacyMarketplacePanel() {
           onClick={() =>
             void run(async (signal) => {
               await client.cachePrune({ location: location(), max_age_days: 30 }, { signal })
+
               return client.get({ location: location() }, { signal })
             })
           }
@@ -162,6 +173,7 @@ function LegacyMarketplacePanel() {
               link.download = "marketplace-profile.json"
               link.click()
               URL.revokeObjectURL(url)
+
               return view() ?? (await client.get({ location: location() }, { signal }))
             })
           }
@@ -177,6 +189,7 @@ function LegacyMarketplacePanel() {
           <div role="alert">
             {(() => {
               const value = current()
+
               return value.status === "failed" ? value.error : ""
             })()}
           </div>
@@ -193,8 +206,10 @@ function LegacyMarketplacePanel() {
         {(current) => {
           const confirmation = () => {
             const value = current()
+
             return value.status === "confirming" ? value : undefined
           }
+
           return (
             <section class="flex flex-col gap-2 border rounded p-3">
               <strong>{confirmation()?.listing.item.name}</strong>
@@ -208,6 +223,7 @@ function LegacyMarketplacePanel() {
                 <Button
                   onClick={() => {
                     const value = confirmation()
+
                     if (value) void install(value.listing)
                   }}
                 >
@@ -341,6 +357,7 @@ function LegacyMarketplacePanel() {
           <For each={listings()}>
             {(listing) => {
               const installed = () => view()?.state.installed?.[listing.key]
+
               const toggle = (component: "package" | "skill" | "mcp", enabled: boolean, id?: string) =>
                 run((signal) =>
                   mutation(
@@ -357,12 +374,11 @@ function LegacyMarketplacePanel() {
                     ),
                   ),
                 )
+
               return (
                 <section class="flex flex-col gap-2 border rounded p-3">
                   <div class="flex items-center gap-2">
-                    <Show when={listing.item.icon}>
-                      {(icon) => <img width="32" height="32" src={icon()["src-light"]} alt="" />}
-                    </Show>
+                    <MarketplaceLogo item={listing.item} />
                     <strong class="flex-1">{listing.item.name}</strong>
                     <span>{listing.item.version}</span>
                     <Show when={installed()}>

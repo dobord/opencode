@@ -12,14 +12,18 @@ export function OperationCard(props: {
   controller: ReturnType<typeof createMarketplaceController>
 }) {
   const language = useLanguage()
+
   const plan = () => {
     const operation = props.operation
+
     return operation.status === "succeeded" && operation.result.plan?.ok
       ? { plan: operation.result.plan, fingerprint: operation.result.fingerprint }
       : undefined
   }
+
   const error = () => (props.operation.status === "failed" ? props.operation.error.message : undefined)
   const mcp = () => (props.operation.status === "succeeded" ? props.operation.result.connect_mcp : undefined)
+
   return (
     <section class="flex flex-col gap-2 border rounded p-3">
       <OperationStatus operation={() => props.operation} />
@@ -67,6 +71,7 @@ export function OperationCard(props: {
               disabled={props.controller.pending(prepared().plan.key)}
               onClick={() => {
                 const value = prepared()
+
                 if (value.fingerprint)
                   void props.controller.submit(
                     {
@@ -110,6 +115,7 @@ export function OperationList(props: { controller: ReturnType<typeof createMarke
     Object.values(props.controller.state().operations)
       .toSorted((a, b) => b.created_at - a.created_at)
       .filter((operation, index) => index < 30 || active(operation))
+
   return (
     <For each={operations().map((operation) => operation.id)}>
       {(id) => <OperationCard operation={props.controller.state().operations[id]} controller={props.controller} />}
@@ -120,6 +126,7 @@ export function OperationList(props: { controller: ReturnType<typeof createMarke
 export function MarketplaceOperationsCenter() {
   const global = useGlobal()
   const language = useLanguage()
+
   return (
     <div class="fixed bottom-4 end-4 z-40 flex max-w-[min(28rem,calc(100vw-2rem))] flex-col gap-2">
       <For each={global.servers.list()}>
@@ -128,7 +135,9 @@ export function MarketplaceOperationsCenter() {
             {(controller) => {
               const operations = () =>
                 Object.values(controller().state().operations).toSorted((a, b) => b.created_at - a.created_at)
+
               const count = () => operations().filter(active).length
+
               return (
                 <Show when={operations().length}>
                   <Button onClick={() => controller().open(!controller().state().open)}>

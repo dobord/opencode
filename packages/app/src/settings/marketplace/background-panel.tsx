@@ -1,5 +1,6 @@
 import { For, Show, createEffect } from "solid-js"
 import { createStore } from "solid-js/store"
+import { Match } from "effect"
 import { Button } from "@opencode/ui/button"
 import { TextField } from "@opencode/ui/text-field"
 import { Switch } from "@opencode/ui/switch"
@@ -9,6 +10,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { view, type Command } from "./operations-machine"
 import { OperationCard, OperationList } from "./operations-center"
 import { OperationStatus } from "./operation-status"
+import { MarketplaceLogo } from "./logo"
 
 export function BackgroundMarketplacePanel() {
   const controller = useServer().ctx.marketplace
@@ -16,20 +18,23 @@ export function BackgroundMarketplacePanel() {
   const [form, setForm] = createStore({ tab: "discover", query: "", url: "", name: "" })
   const current = () => view(controller.state())
   const submit = (command: Command) => void controller.submit(command)
+
   const listings = () =>
     (current()?.listings ?? []).filter(
       (listing) =>
-        (form.tab === "discover"
-          ? !listing.orphaned
-          : form.tab === "updates"
-            ? listing.status === "update"
-            : listing.status !== "available") &&
+        Match.value(form.tab).pipe(
+          Match.when("discover", () => !listing.orphaned),
+          Match.when("updates", () => listing.status === "update"),
+          Match.orElse(() => listing.status !== "available"),
+        ) &&
         `${listing.item.name} ${listing.item.description}`.toLowerCase().includes(form.query.toLowerCase()),
     )
+
   const latest = (target: string) =>
     Object.values(controller.state().operations)
       .filter((operation) => operation.target === target)
       .toSorted((a, b) => b.created_at - a.created_at)[0]
+
   const plans = () =>
     Object.values(controller.state().operations).filter(
       (operation) =>
@@ -37,6 +42,7 @@ export function BackgroundMarketplacePanel() {
         operation.status === "succeeded" &&
         latest(operation.target ?? "")?.id === operation.id,
     )
+
   createEffect(() => {
     if (
       controller.state().status === "ready" &&
@@ -45,6 +51,7 @@ export function BackgroundMarketplacePanel() {
     )
       submit({ kind: "refresh" })
   })
+
   return (
     <div class="flex min-h-0 flex-col gap-4 overflow-y-auto p-4" data-scrollable>
       <div class="flex flex-wrap gap-2">
@@ -67,9 +74,11 @@ export function BackgroundMarketplacePanel() {
           onClick={() =>
             void controller.exportProfile().then((profile) => {
               if (!profile) return
+
               const url = URL.createObjectURL(
                 new Blob([JSON.stringify(profile, null, 2)], { type: "application/json" }),
               )
+
               const link = document.createElement("a")
               link.href = url
               link.download = "marketplace-profile.json"
@@ -88,6 +97,7 @@ export function BackgroundMarketplacePanel() {
         <p role="alert">
           {(() => {
             const state = controller.state()
+
             return state.status === "failed" ? state.error : ""
           })()}
         </p>
@@ -137,11 +147,14 @@ export function BackgroundMarketplacePanel() {
               <For each={listings()}>
                 {(listing) => {
                   const installed = () => current()?.state.installed?.[listing.key]
+
                   const toggle = (component: "package" | "skill" | "mcp", enabled: boolean, id?: string) =>
                     submit({ kind: "toggle", key: listing.key, component, enabled, id })
+
                   return (
                     <section class="flex flex-col gap-2 rounded border p-3">
                       <div class="flex items-center gap-2">
+                        <MarketplaceLogo item={listing.item} />
                         <strong class="flex-1">
                           <bdi>{listing.item.name}</bdi>
                         </strong>
@@ -169,6 +182,7 @@ export function BackgroundMarketplacePanel() {
                               <p role="alert">
                                 {(() => {
                                   const value = operation()
+
                                   return value.status === "failed" ? value.error.message : ""
                                 })()}
                               </p>
