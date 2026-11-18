@@ -61,20 +61,22 @@ import m58 from "./migration/20261030054400_job.js"
 import m59 from "./migration/20261116043204_automation.js"
 import m60 from "./migration/20261116181958_automation_event_position.js"
 import m61 from "./migration/20261116213417_automation_active_index.js"
-import m62 from "./migration/20261119211416_machine.js"
-import m63 from "./migration/20261120004954_machine-key.js"
-import m64 from "./migration/20261123115523_space.js"
-import m65 from "./migration/20261125001949_artifact.js"
-import m66 from "./migration/20261125002931_artifact-provider.js"
-import m67 from "./migration/20261130201611_blob_catalog.js"
-import m68 from "./migration/20261201211559_inbox_wake_on_restart.js"
-import m69 from "./migration/20261202041631_blob_hash.js"
-import m70 from "./migration/20261202051500_blob_hash_cleanup.js"
-import m71 from "./migration/20261203211648_session_parent_time_updated.js"
-import m72 from "./migration/20261206024613_codemode_repl.js"
-import m73 from "./migration/20261206082423_codemode_repl_metadata.js"
-import m74 from "./migration/20261209143635_add_env_secret.js"
-import m75 from "./migration/20261214092931_marketplace_registry.js"
+import m62 from "./migration/20261118113259_marketplace_operations.js"
+import m63 from "./migration/20261118123707_marketplace_source_status.js"
+import m64 from "./migration/20261119211416_machine.js"
+import m65 from "./migration/20261120004954_machine-key.js"
+import m66 from "./migration/20261123115523_space.js"
+import m67 from "./migration/20261125001949_artifact.js"
+import m68 from "./migration/20261125002931_artifact-provider.js"
+import m69 from "./migration/20261130201611_blob_catalog.js"
+import m70 from "./migration/20261201211559_inbox_wake_on_restart.js"
+import m71 from "./migration/20261202041631_blob_hash.js"
+import m72 from "./migration/20261202051500_blob_hash_cleanup.js"
+import m73 from "./migration/20261203211648_session_parent_time_updated.js"
+import m74 from "./migration/20261206024613_codemode_repl.js"
+import m75 from "./migration/20261206082423_codemode_repl_metadata.js"
+import m76 from "./migration/20261209143635_add_env_secret.js"
+import m77 from "./migration/20261214092931_marketplace_registry.js"
 
 export const migrations = [
   m00,
@@ -153,4 +155,6 @@ export const migrations = [
   m73,
   m74,
   m75,
+  m76,
+  m77,
 ] satisfies DatabaseMigration.Migration[]
