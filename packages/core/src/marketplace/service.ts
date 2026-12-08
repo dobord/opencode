@@ -36,11 +36,12 @@ import {
 import { exportMarketplaceProfile, type MarketplaceProfile } from "../marketplace-profile.js"
 import { Config } from "../config.js"
 import { Location } from "../location.js"
+import { RepositoryCache } from "../repository-cache.js"
 import { Document } from "@opencode/schema/config"
 import { composeMarketplaceConfig } from "./overlay"
 import { MarketplaceRegistry } from "./registry.js"
 import { MarketplaceCache } from "./cache.js"
-import { resolveMarketplaceSourceReference } from "./source"
+import { marketplaceGitReference, resolveMarketplaceSourceReference } from "./source"
 import { resolveForeignMarketplacePlan } from "./foreign.js"
 
 export type InstallInput = {
@@ -209,8 +210,44 @@ const layer = Layer.effect(
     const cache = yield* MarketplaceCache.Service
     const config = yield* Config.Service
     const location = yield* Location.Service
+    const repositories = yield* RepositoryCache.Service
+
+    const resolveSourceReference = Effect.fnUntraced(function* (value: string, refresh: boolean, directory: string) {
+      const repository = marketplaceGitReference(value)
+      if (!repository) {
+        return yield* Effect.tryPromise({
+          try: () => resolveMarketplaceSourceReference(value, directory),
+          catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+        })
+      }
+      const checkout = yield* repositories
+        .ensure({ reference: repository, refresh })
+        .pipe(Effect.mapError((error) => new Error(error.message)))
+      const local = yield* Effect.tryPromise({
+        try: () => resolveMarketplaceSourceReference(checkout.localPath),
+        catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+      })
+      return {
+        ...local,
+        reference: value.trim(),
+        name: local.name ?? repository.repo,
+      }
+    })
+
+    const ensureSourceRepositories = Effect.fnUntraced(function* (state: MarketplaceState, refresh: boolean) {
+      yield* Effect.forEach(
+        state.sources ?? [],
+        (source) => {
+          const repository = marketplaceGitReference(source.reference ?? source.url)
+          if (!repository) return Effect.void
+          return repositories.ensure({ reference: repository, refresh }).pipe(Effect.ignore)
+        },
+        { concurrency: "unbounded" },
+      )
+    })
 
     const loadView = Effect.fnUntraced(function* (state: MarketplaceState, refresh: boolean, cached = false) {
+      yield* ensureSourceRepositories(state, refresh)
       const loaded = yield* Effect.tryPromise({
         try: (signal) =>
           loadMarketplace({
@@ -766,15 +803,19 @@ const layer = Layer.effect(
         return revisionFailure(input.expectedRevision, state.revision ?? 0)
       }
       yield* MarketplaceOperationContext.phase("checking-source")
-      const resolved = yield* Effect.promise(() => resolveMarketplaceSourceReference(input.url, location.directory))
+      const resolved = yield* resolveSourceReference(input.url, true, location.directory).pipe(
+        Effect.map((value) => ({ ok: true as const, value })),
+        Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
+      )
+      if (!resolved.ok) return notFound(resolved.error.message)
       const source = {
         ...createMarketplaceSource({
-          url: resolved.local ? resolved.url : resolved.reference,
-          name: input.name ?? resolved.name,
+          url: resolved.value.local ? resolved.value.url : resolved.value.reference,
+          name: input.name ?? resolved.value.name,
           trust: input.trust,
-          headers: resolved.local ? undefined : input.headers,
+          headers: resolved.value.local ? undefined : input.headers,
         }),
-        reference: resolved.reference,
+        reference: resolved.value.reference,
       }
       const next = upsertMarketplaceSource({ marketplace: state }, source).marketplace ?? state
       yield* registry.recordStatus({ id: source.id, status: "checking" })
@@ -959,7 +1000,7 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Config.node, Location.node, MarketplaceCache.node, MarketplaceRegistry.node],
+  deps: [Config.node, Location.node, MarketplaceCache.node, MarketplaceRegistry.node, RepositoryCache.node],
 })
 
 function confirmation(
