@@ -210,6 +210,24 @@ function isArtifactURL(value: string) {
   return /^(?:https?|file):/i.test(value)
 }
 
+async function collectArtifactFiles(root: string): Promise<string[]> {
+  const collect = async (directory: string): Promise<string[]> => {
+    const children = await fsNode.readdir(directory, { withFileTypes: true })
+    return (
+      await Promise.all(
+        children
+          .filter((entry) => !["node_modules", ".git"].includes(entry.name))
+          .map(async (entry) => {
+            const target = path.join(directory, entry.name)
+            if (entry.isSymbolicLink()) throw new Error(`Artifacts cannot contain symbolic links: ${target}`)
+            return entry.isDirectory() ? collect(target) : [target]
+          }),
+      )
+    ).flat()
+  }
+  return collect(root)
+}
+
 function readIndex(value: unknown): IndexedSkill[] {
   if (!value || typeof value !== "object" || !("skills" in value) || !Array.isArray(value.skills)) {
     throw new Error("Skill source index must contain a skills array")
@@ -727,6 +745,7 @@ const layer = Layer.effect(
       const itemRoots = new Map<string, string>()
       const pluginRelatives = new Map<number, string>()
       const mcpCommandRelatives = new Map<string, Map<number, string>>()
+      const mcpDirectoryRelatives = new Map<string, { root: string; prefix: string }>()
       const downloaded = new Map<string, Uint8Array>()
       if (foreignSkillRepositories(plan).length) yield* MarketplaceOperationContext.phase("downloading")
       for (const repository of foreignSkillRepositories(plan)) {
@@ -752,24 +771,7 @@ const layer = Layer.effect(
           yield* validateLocalArtifact(source, url)
           const root = fileURLToPath(url)
           const files = yield* Effect.tryPromise({
-            try: async () => {
-              const collect = async (directory: string): Promise<string[]> => {
-                const children = await fsNode.readdir(directory, { withFileTypes: true })
-                return (
-                  await Promise.all(
-                    children
-                      .filter((entry) => !["node_modules", ".git"].includes(entry.name))
-                      .map(async (entry) => {
-                        const target = path.join(directory, entry.name)
-                        if (entry.isSymbolicLink())
-                          throw new Error(`Plugin artifacts cannot contain symbolic links: ${target}`)
-                        return entry.isDirectory() ? collect(target) : [target]
-                      }),
-                  )
-                ).flat()
-              }
-              return collect(root)
-            },
+            try: () => collectArtifactFiles(root),
             catch: (error) => cacheError("read plugin directory", error),
           })
           const prefix = path.posix.join("plugins", String(index))
@@ -798,6 +800,26 @@ const layer = Layer.effect(
 
       for (const [name, config] of Object.entries(plan.mcp ?? {})) {
         if (config.type !== "local" || !Array.isArray(config.command)) continue
+        const directory = plan.mcpDirectories?.[name]
+        if (directory) {
+          // Copy the whole plugin directory so relative imports, scripts and assets
+          // keep resolving inside the materialized tree.
+          yield* validateLocalArtifact(source, new URL(directory))
+          const root = fileURLToPath(new URL(directory))
+          const files = yield* Effect.tryPromise({
+            try: () => collectArtifactFiles(root),
+            catch: (error) => cacheError("read mcp directory", error),
+          })
+          const prefix = path.posix.join("mcp", safeSegment(name))
+          for (const file of files) {
+            const artifact = yield* fetchArtifact({ url: pathToFileURL(file).href, kind: "mcp-file", source })
+            digests.add(artifact.digest)
+            const relative = path.posix.join(prefix, ...path.relative(root, file).split(path.sep))
+            entries.set(relative, { relative, bytes: artifact.bytes, digest: artifact.digest })
+          }
+          mcpDirectoryRelatives.set(name, { root, prefix })
+          continue
+        }
         for (const [index, command] of config.command.entries()) {
           if (typeof command !== "string" || !isArtifactURL(command)) continue
           const artifact = yield* fetchArtifact({
@@ -976,11 +998,27 @@ const layer = Layer.effect(
         })
       }
 
-      if (plan.mcp && mcpCommandRelatives.size) {
+      if (plan.mcp && (mcpCommandRelatives.size || mcpDirectoryRelatives.size)) {
         plan.mcp = Object.fromEntries(
           Object.entries(plan.mcp).map(([name, config]) => {
+            if (!Array.isArray(config.command)) return [name, config]
+            const directory = mcpDirectoryRelatives.get(name)
+            if (directory) {
+              return [
+                name,
+                {
+                  ...config,
+                  command: config.command.map((command) => {
+                    if (typeof command !== "string" || !command.startsWith("file:")) return command
+                    const relative = path.relative(directory.root, fileURLToPath(command))
+                    if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`)) return command
+                    return path.join(target, directory.prefix, ...relative.split(path.sep))
+                  }),
+                },
+              ]
+            }
             const commands = mcpCommandRelatives.get(name)
-            if (!commands || !Array.isArray(config.command)) return [name, config]
+            if (!commands) return [name, config]
             return [
               name,
               {

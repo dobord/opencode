@@ -284,6 +284,7 @@ export async function resolveForeignMarketplacePlan(
       ),
     )
   const mcp: NonNullable<MarketplaceInstallPlan["mcp"]> = {}
+  const mcpDirectories: NonNullable<MarketplaceInstallPlan["mcpDirectories"]> = {}
   const mcpValue = config.mcpServers
   const mcpInputs =
     mcpValue === undefined
@@ -310,19 +311,56 @@ export async function resolveForeignMarketplacePlan(
         continue
       }
       if (typeof server.command === "string") {
-        const command = [server.command, ...textArray(server.args ?? [], "MCP args")]
         const environment = server.env === undefined ? undefined : stringMap(server.env, "MCP environment")
+        const command = [server.command, ...textArray(server.args ?? [], "MCP args")]
         if (
-          command.some(
-            (part) =>
-              part.includes("${") || part.startsWith("./") || part.startsWith("../") || files.includes(resolve(part)),
-          ) ||
+          command.some((part) => part.includes("${")) ||
           Object.values(environment ?? {}).some((part) => part.includes("${"))
         ) {
-          warnings.push(`Not imported: MCP ${name} requires host-specific paths or environment substitution`)
+          warnings.push(`Not imported: MCP ${name} requires host-specific environment substitution`)
           continue
         }
-        mcp[name] = { type: "local", command, ...(environment ? { environment } : {}) }
+        if (location.kind !== "local") {
+          if (command.some((part) => part.startsWith("./") || part.startsWith("../") || files.includes(resolve(part)))) {
+            warnings.push(`Not imported: MCP ${name} requires host-specific paths or environment substitution`)
+            continue
+          }
+          mcp[name] = { type: "local", command, ...(environment ? { environment } : {}) }
+          continue
+        }
+        // Local checkouts can be copied into the artifact store, so rewrite plugin-relative
+        // commands to file URLs and materialize the plugin directory at install time.
+        const directory = location.path ? path.join(location.root, location.path) : location.root
+        const rewritten: string[] = []
+        let materialized = false
+        let rejected = false
+        for (const part of command) {
+          if (path.posix.isAbsolute(part) || part.startsWith("~") || /[\\\u0000]/.test(part)) {
+            rejected = true
+            break
+          }
+          const joined = path.posix.normalize(path.posix.join(location.path, part))
+          if (joined === ".." || joined.startsWith("../")) {
+            rejected = true
+            break
+          }
+          const relative =
+            part.startsWith("./") || part.startsWith("../") || files.includes(joined)
+              ? repositoryPath(location.path, part)
+              : undefined
+          if (relative === undefined) {
+            rewritten.push(part)
+            continue
+          }
+          materialized = true
+          rewritten.push(pathToFileURL(path.join(location.root, relative)).href)
+        }
+        if (rejected) {
+          warnings.push(`Not imported: MCP ${name} requires host-specific paths`)
+          continue
+        }
+        if (materialized) mcpDirectories[name] = pathToFileURL(directory).href
+        mcp[name] = { type: "local", command: rewritten, ...(environment ? { environment } : {}) }
         continue
       }
       warnings.push(`Not imported: unsupported MCP server ${name}`)
@@ -342,6 +380,7 @@ export async function resolveForeignMarketplacePlan(
       ...(Object.keys(agents).length ? { agents } : {}),
       ...(Object.keys(commands).length ? { commands } : {}),
       ...(Object.keys(mcp).length ? { mcp } : {}),
+      ...(Object.keys(mcpDirectories).length ? { mcpDirectories } : {}),
     } satisfies MarketplaceInstallPlan,
     warnings,
   }
