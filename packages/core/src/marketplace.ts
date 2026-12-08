@@ -920,7 +920,13 @@ function marketplaceCatalogURLs(value: string) {
   const source = normalizeMarketplaceURL(value)
   const url = new URL(source)
   if (url.protocol === "file:" && url.pathname.endsWith("/")) {
-    return [new URL(".opencode/marketplace.json", url).href, new URL("marketplace.json", url).href]
+    return [
+      new URL(".opencode/marketplace.json", url).href,
+      new URL("marketplace.json", url).href,
+      ...[".claude-plugin/marketplace.json", ".github/plugin/marketplace.json", ".agents/plugins/marketplace.json"].map(
+        (file) => new URL(file, url).href,
+      ),
+    ]
   }
   // This is also the persisted normalization of a bare GitHub repository in
   // older registries. Keep its identity and discover the foreign catalogs too.
