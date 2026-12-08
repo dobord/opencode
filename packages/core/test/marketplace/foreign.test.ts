@@ -1,3 +1,6 @@
+import fs from "fs/promises"
+import path from "path"
+import { fileURLToPath, pathToFileURL } from "url"
 import { describe, expect, test } from "bun:test"
 import {
   createMarketplaceSource,
@@ -11,6 +14,7 @@ import {
   resolveForeignMarketplacePlan,
 } from "../../src/marketplace/foreign.js"
 import type { MarketplaceFetch, MarketplaceInstallPlan } from "../../src/marketplace.js"
+import { tmpdir } from "../fixture/tmpdir"
 
 const sources = [
   ["github/awesome-copilot", ".github/plugin/marketplace.json", "copilot"],
@@ -366,5 +370,57 @@ describe("foreign component resolution", () => {
     }
     const resolved = await resolveForeignMarketplacePlan(input.plan, input.fetcher)
     expect(marketplaceFingerprint({ ...item, install: resolved.plan })).toBe(marketplaceFingerprint(item))
+  })
+
+  test("imports components from a local catalog checkout without GitHub", async () => {
+    await using tmp = await tmpdir("opencode-foreign-local-")
+    const root = path.join(tmp.path, "catalog")
+    const write = async (file: string, content: string) => {
+      await fs.mkdir(path.dirname(file), { recursive: true })
+      await fs.writeFile(file, content)
+    }
+    await write(path.join(root, "plugins/review/.claude-plugin/plugin.json"), JSON.stringify({}))
+    await write(
+      path.join(root, "plugins/review/skills/review/SKILL.md"),
+      "---\nname: review\ndescription: Review code\n---\nUse scripts/check.py",
+    )
+    await write(path.join(root, "plugins/review/skills/review/scripts/check.py"), "print('check')")
+    await write(
+      path.join(root, "plugins/review/agents/reviewer.md"),
+      "---\ndescription: Reviews code\n---\nReview changes",
+    )
+    await write(
+      path.join(root, "plugins/review/.mcp.json"),
+      JSON.stringify({ mcpServers: { remote: { type: "http", url: "https://mcp.example.com/mcp" } } }),
+    )
+    const plan: MarketplaceInstallPlan = {
+      foreign: {
+        format: "claude",
+        catalog_url: pathToFileURL(path.join(root, ".claude-plugin/marketplace.json")).href,
+        entry: { name: "review", source: "./plugins/review" },
+      },
+    }
+    const requests: string[] = []
+    const fetcher: MarketplaceFetch = async (input) => {
+      const url = String(input)
+      requests.push(url)
+      if (!url.startsWith("file:")) return new Response("not found", { status: 404 })
+      try {
+        return new Response(await fs.readFile(fileURLToPath(new URL(url))))
+      } catch {
+        return new Response("not found", { status: 404 })
+      }
+    }
+    const result = await resolveForeignMarketplacePlan(plan, fetcher)
+    const skill = result.plan.skills?.items?.[0]
+    expect(skill?.name).toBe("review")
+    expect(skill?.files?.["scripts/check.py"]).toContain("/plugins/review/skills/review/scripts/check.py")
+    expect(result.plan.agents?.reviewer).toEqual({
+      description: "Reviews code",
+      mode: "subagent",
+      prompt: "Review changes",
+    })
+    expect(result.plan.mcp?.remote).toEqual({ type: "remote", url: "https://mcp.example.com/mcp" })
+    expect(requests.every((url) => url.startsWith("file:"))).toBe(true)
   })
 })

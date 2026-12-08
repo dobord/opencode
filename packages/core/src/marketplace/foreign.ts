@@ -1,4 +1,6 @@
+import fs from "fs/promises"
 import path from "path"
+import { fileURLToPath, pathToFileURL } from "url"
 import { ConfigMarkdown } from "../config/markdown.js"
 import type {
   MarketplaceCatalog,
@@ -12,6 +14,10 @@ export type ForeignMarketplacePlugin = {
   catalog_url: string
   entry: Record<string, unknown>
 }
+
+type PluginLocation =
+  | { kind: "github"; repo: string; ref: string; path: string }
+  | { kind: "local"; root: string; path: string }
 
 /** Group pinned assets for one sparse Git transfer per repository commit. */
 export function foreignSkillRepositories(plan: MarketplaceInstallPlan) {
@@ -165,7 +171,9 @@ function presentation(
   }
 }
 
-function repositoryAsset(location: ReturnType<typeof pluginLocation>, file: string) {
+function repositoryAsset(location: PluginLocation, file: string) {
+  if (location.kind === "local")
+    return pathToFileURL(path.join(location.root, repositoryPath(location.path, file))).href
   return `https://raw.githubusercontent.com/${location.repo}/${encodeURIComponent(location.ref)}/${repositoryPath(location.path, file).split("/").map(encodeURIComponent).join("/")}`
 }
 
@@ -183,19 +191,10 @@ export async function resolveForeignMarketplacePlan(
   }
   // Resolve moving refs once. Every manifest and asset below uses this commit,
   // including bundles whose catalog explicitly pins a SHA.
-  const commit = await json(`https://api.github.com/repos/${location.repo}/commits/${encodeURIComponent(location.ref)}`)
-  const sha = requiredText(commit.sha, "GitHub commit SHA")
-  if (!/^[a-f\d]{40}$/i.test(sha)) throw new Error("Invalid GitHub commit SHA")
-  const tree = await json(`https://api.github.com/repos/${location.repo}/git/trees/${sha}?recursive=1`)
-  if (tree.truncated) throw new Error("GitHub repository file listing is truncated; cannot safely import this bundle")
-  if (!Array.isArray(tree.tree)) throw new Error("Invalid GitHub repository file listing")
-  const files = tree.tree.flatMap((value) => {
-    const entry = object(value, "GitHub tree entry")
-    if (entry.type !== "blob" || entry.mode === "120000") return []
-    return [requiredText(entry.path, "GitHub file path")]
-  })
-  const raw = (file: string) =>
-    `https://raw.githubusercontent.com/${location.repo}/${sha}/${file.split("/").map(encodeURIComponent).join("/")}`
+  const listing =
+    location.kind === "github" ? await githubListing(location, json) : await localListing(location)
+  const files = listing.files
+  const raw = listing.raw
   const resolve = (file: string) => repositoryPath(location.path, file)
   const manifestPath = [
     ".codex-plugin/plugin.json",
@@ -348,29 +347,100 @@ export async function resolveForeignMarketplacePlan(
   }
 }
 
-function pluginLocation(plugin: ForeignMarketplacePlugin) {
+const CATALOG_SUFFIXES: Record<ForeignMarketplacePlugin["format"], string> = {
+  claude: ".claude-plugin/marketplace.json",
+  copilot: ".github/plugin/marketplace.json",
+  codex: ".agents/plugins/marketplace.json",
+}
+
+function pluginLocation(plugin: ForeignMarketplacePlugin): PluginLocation {
   const url = new URL(plugin.catalog_url)
+  if (url.protocol === "file:") {
+    const root = localCatalogRoot(plugin, url)
+    const source = plugin.entry.source
+    if (typeof source === "string") return { kind: "local", root, path: repositoryPath("", source) }
+    const value = object(source, "plugin.source")
+    if (value.source === "local")
+      return { kind: "local", root, path: repositoryPath("", requiredText(value.path, "plugin.source.path")) }
+    if (!["github", "url", "git-subdir"].includes(requiredText(value.source, "plugin.source.source")))
+      throw new Error("Unsupported foreign plugin source")
+    return githubSourceLocation(value)
+  }
   if (url.hostname !== "raw.githubusercontent.com")
     throw new Error("Foreign catalogs currently require a GitHub repository")
   const [owner, repo, ref] = url.pathname.slice(1).split("/")
   if (!owner || !repo || !ref) throw new Error("Invalid GitHub catalog URL")
   const source = plugin.entry.source
-  if (typeof source === "string") return { repo: `${owner}/${repo}`, ref, path: repositoryPath("", source) }
+  if (typeof source === "string")
+    return { kind: "github", repo: `${owner}/${repo}`, ref, path: repositoryPath("", source) }
   const value = object(source, "plugin.source")
   if (value.source === "local")
-    return { repo: `${owner}/${repo}`, ref, path: repositoryPath("", requiredText(value.path, "plugin.source.path")) }
+    return {
+      kind: "github",
+      repo: `${owner}/${repo}`,
+      ref,
+      path: repositoryPath("", requiredText(value.path, "plugin.source.path")),
+    }
   if (!["github", "url", "git-subdir"].includes(requiredText(value.source, "plugin.source.source")))
     throw new Error("Unsupported foreign plugin source")
+  return githubSourceLocation(value)
+}
+
+function localCatalogRoot(plugin: ForeignMarketplacePlugin, url: URL) {
+  const suffix = CATALOG_SUFFIXES[plugin.format]
+  const file = fileURLToPath(url)
+  if (!file.endsWith(`/${suffix}`)) throw new Error("Invalid local catalog URL")
+  return file.slice(0, file.length - suffix.length - 1)
+}
+
+function githubSourceLocation(value: Record<string, unknown>): Extract<PluginLocation, { kind: "github" }> {
   const remote = requiredText(value.repo ?? value.url, "plugin source repository")
     .replace(/^https:\/\/github.com\//, "")
     .replace(/\.git$/, "")
   if (!/^[\w.-]+\/[\w.-]+$/.test(remote))
     throw new Error("Foreign plugin sources currently support GitHub repositories only")
   return {
+    kind: "github",
     repo: remote,
     ref: optionalText(value.sha) ?? optionalText(value.ref) ?? "HEAD",
     path: repositoryPath("", optionalText(value.path) ?? "."),
   }
+}
+
+async function githubListing(
+  location: Extract<PluginLocation, { kind: "github" }>,
+  json: (url: string) => Promise<Record<string, unknown>>,
+) {
+  const commit = await json(`https://api.github.com/repos/${location.repo}/commits/${encodeURIComponent(location.ref)}`)
+  const sha = requiredText(commit.sha, "GitHub commit SHA")
+  if (!/^[a-f\d]{40}$/i.test(sha)) throw new Error("Invalid GitHub commit SHA")
+  const tree = await json(`https://api.github.com/repos/${location.repo}/git/trees/${sha}?recursive=1`)
+  if (tree.truncated) throw new Error("GitHub repository file listing is truncated; cannot safely import this bundle")
+  if (!Array.isArray(tree.tree)) throw new Error("Invalid GitHub repository file listing")
+  const files = tree.tree.flatMap((value) => {
+    const entry = object(value, "GitHub tree entry")
+    if (entry.type !== "blob" || entry.mode === "120000") return []
+    return [requiredText(entry.path, "GitHub file path")]
+  })
+  const raw = (file: string) =>
+    `https://raw.githubusercontent.com/${location.repo}/${sha}/${file.split("/").map(encodeURIComponent).join("/")}`
+  return { files, raw }
+}
+
+async function localListing(location: Extract<PluginLocation, { kind: "local" }>) {
+  const files: string[] = []
+  const walk = async (directory: string): Promise<void> => {
+    const entries = await fs.readdir(directory, { withFileTypes: true })
+    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+      if (entry.name === ".git" || entry.name === "node_modules" || entry.isSymbolicLink()) continue
+      const target = path.join(directory, entry.name)
+      if (entry.isDirectory()) await walk(target)
+      else if (entry.isFile()) files.push(path.relative(location.root, target).split(path.sep).join("/"))
+    }
+  }
+  await walk(location.root)
+  const raw = (file: string) => pathToFileURL(path.join(location.root, file)).href
+  return { files, raw }
 }
 
 function repositoryPath(root: string, file: string) {
