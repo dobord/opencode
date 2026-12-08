@@ -280,6 +280,57 @@ describe("marketplace content-addressed cache", () => {
     ),
   )
 
+  it.effect("materializes the whole plugin directory for local MCP servers", () =>
+    Effect.acquireUseRelease(
+      Effect.tryPromise(() => fs.mkdtemp(path.join(os.tmpdir(), "opencode-marketplace-mcp-"))),
+      (root) =>
+        Effect.gen(function* () {
+          const plugin = path.join(root, "plugin")
+          yield* Effect.tryPromise(async () => {
+            await fs.mkdir(path.join(plugin, "mcp"), { recursive: true })
+            await fs.mkdir(path.join(plugin, "lib"), { recursive: true })
+            await fs.writeFile(
+              path.join(plugin, "mcp", "server.mjs"),
+              'import { banner } from "../lib/util.mjs"\nconsole.log(banner)',
+            )
+            await fs.writeFile(path.join(plugin, "lib", "util.mjs"), "export const banner = 'ok'")
+          })
+
+          const cache = yield* MarketplaceCache.Service
+          const materialized = yield* cache.materializePlan(
+            {
+              mcp: {
+                review_tools: {
+                  type: "local",
+                  command: [process.execPath, pathToFileURL(path.join(plugin, "mcp", "server.mjs")).href, "--flag"],
+                },
+              },
+              mcpDirectories: { review_tools: pathToFileURL(plugin).href },
+            },
+            {
+              id: "local",
+              name: "Local",
+              url: pathToFileURL(path.join(root, "marketplace.json")).href,
+              trust: "private",
+            },
+          )
+
+          const command = materialized.plan.mcp?.review_tools?.command
+          if (!Array.isArray(command)) throw new Error("Expected a materialized MCP command")
+          expect(command[0]).toBe(process.execPath)
+          expect(command[2]).toBe("--flag")
+          const server = String(command[1])
+          expect(server.startsWith(root)).toBe(false)
+          expect(yield* Effect.promise(() => fs.readFile(server, "utf8"))).toContain("banner")
+          expect(
+            yield* Effect.promise(() => fs.readFile(path.join(path.dirname(server), "..", "lib", "util.mjs"), "utf8")),
+          ).toContain("export const banner")
+          expect(materialized.artifactDigests).toHaveLength(2)
+        }),
+      (root) => Effect.tryPromise(() => fs.rm(root, { recursive: true, force: true })),
+    ),
+  )
+
   it.effect("prevents network catalogs and local path escapes from reading file artifacts", () =>
     Effect.acquireUseRelease(
       Effect.tryPromise(() => fs.mkdtemp(path.join(os.tmpdir(), "opencode-marketplace-boundary-"))),
