@@ -26,6 +26,8 @@ import { Connection } from "@opencode/schema/connection"
 import { WellKnown } from "./wellknown.js"
 import { AppProcess } from "@opencode/util/process"
 import { ChildProcess } from "effect/process"
+import { MarketplaceRegistry } from "./marketplace/registry.js"
+import { MarketplaceProjection } from "./marketplace/projection.js"
 
 const decodeOptions = { errors: "all", onExcessProperty: "ignore" } as const
 const decodeInfo = Schema.decodeUnknownOption(Info, decodeOptions)
@@ -154,6 +156,7 @@ export const layer = (options?: Options) =>
       const processes = yield* AppProcess.Service
       const app = yield* App.Service
       const overrides = yield* FlagResolve.Overrides
+      const marketplace = yield* MarketplaceRegistry.Service
       const integrations = new Map<string, ConfigIntegration.Document>()
       // Integrations set their documents from outside this layer, so their reloads run with its services.
       const context = yield* Effect.context<FSUtil.Service | Global.Service | Location.Service>()
@@ -402,6 +405,7 @@ export const layer = (options?: Options) =>
           ...integrated.map((result) => result.document),
           ...wellknownDocuments.flat(),
           ...globalSupplementary,
+          ...(options?.global === false ? [] : MarketplaceProjection.documents(yield* marketplace.read())),
           ...explicit,
           ...direct,
           ...projectSupplementary,
@@ -472,7 +476,11 @@ export const layer = (options?: Options) =>
         if (isDeepStrictEqual(configs, next.configs) && !compatibilityChanged) return
         sources = next.sources
         configs = next.configs
-        yield* bus.publish(Event.Updated, {})
+        yield* bus.publish(
+          Event.Updated,
+          {},
+          { location: { directory: location.directory, workspaceID: location.workspaceID } },
+        )
       })
 
       const reload = () => reloadLock.withPermit(reloadUnlocked())
@@ -525,6 +533,14 @@ export const layer = (options?: Options) =>
           reload().pipe(
             Effect.catchCause((cause) => Effect.logError("failed to reload wellknown sources", { cause })),
             Effect.andThen(syncWellknownPoll),
+          ),
+        ),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+      yield* marketplace.changes().pipe(
+        Stream.runForEach(() =>
+          reload().pipe(
+            Effect.catchCause((cause) => Effect.logError("failed to reload marketplace config", { cause })),
           ),
         ),
         Effect.forkScoped({ startImmediately: true }),
@@ -607,6 +623,7 @@ export function configured(options?: Options) {
       WellKnown.node,
       AppProcess.node,
       App.node,
+      MarketplaceRegistry.node,
     ],
   })
 }

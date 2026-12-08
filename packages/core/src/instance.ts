@@ -30,6 +30,7 @@ import { CodeModeRepl } from "./codemode/repl.js"
 import { LocationLifecycle } from "./location-lifecycle.js"
 import { FileAccess } from "./file-access.js"
 import { ModelResolver } from "./model-resolver.js"
+import { MarketplaceService } from "./marketplace/service.js"
 import { Mcp } from "./mcp/index.js"
 import { Permission } from "./permission.js"
 import { Plugin } from "./plugin.js"
@@ -72,6 +73,7 @@ const nodes = [
   Environments.node,
   Config.node,
   Flag.node,
+  MarketplaceService.node,
   Agent.node,
   Artifact.node,
   Command.node,
