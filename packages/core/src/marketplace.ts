@@ -55,6 +55,8 @@ export type MarketplaceInstallPlan = {
   agents?: Record<string, Record<string, unknown>>
   commands?: Record<string, Record<string, unknown>>
   mcp?: Record<string, Record<string, unknown>>
+  /** Plugin directories materialized with each local MCP server, keyed by server name. */
+  mcpDirectories?: Record<string, string>
   instructions?: string[]
 }
 

@@ -389,9 +389,17 @@ describe("foreign component resolution", () => {
       path.join(root, "plugins/review/agents/reviewer.md"),
       "---\ndescription: Reviews code\n---\nReview changes",
     )
+    await write(path.join(root, "plugins/review/mcp/server.mjs"), 'import { banner } from "../lib/util.mjs"\nconsole.log(banner)')
+    await write(path.join(root, "plugins/review/lib/util.mjs"), "export const banner = 'ok'")
     await write(
       path.join(root, "plugins/review/.mcp.json"),
-      JSON.stringify({ mcpServers: { remote: { type: "http", url: "https://mcp.example.com/mcp" } } }),
+      JSON.stringify({
+        mcpServers: {
+          remote: { type: "http", url: "https://mcp.example.com/mcp" },
+          local: { command: "node", cwd: ".", args: ["./mcp/server.mjs", "--flag"], env: { INDEED: "yes" } },
+          rejected: { command: "node", args: ["/absolute/server.mjs"] },
+        },
+      }),
     )
     const plan: MarketplaceInstallPlan = {
       foreign: {
@@ -421,6 +429,15 @@ describe("foreign component resolution", () => {
       prompt: "Review changes",
     })
     expect(result.plan.mcp?.remote).toEqual({ type: "remote", url: "https://mcp.example.com/mcp" })
+    const command = result.plan.mcp?.local?.command
+    if (!Array.isArray(command)) throw new Error("Expected a local MCP command")
+    expect(command[0]).toBe("node")
+    expect(command[1]).toBe(pathToFileURL(path.join(root, "plugins/review/mcp/server.mjs")).href)
+    expect(command[2]).toBe("--flag")
+    expect(result.plan.mcp?.local?.environment).toEqual({ INDEED: "yes" })
+    expect(result.plan.mcpDirectories?.local).toBe(pathToFileURL(path.join(root, "plugins/review")).href)
+    expect(result.plan.mcp?.rejected).toBeUndefined()
+    expect(result.warnings).toContain("Not imported: MCP rejected requires host-specific paths")
     expect(requests.every((url) => url.startsWith("file:"))).toBe(true)
   })
 })
