@@ -925,7 +925,8 @@ function marketplaceCatalogURLs(value: string) {
     return [
       new URL(".opencode/marketplace.json", url).href,
       new URL("marketplace.json", url).href,
-      ...[".claude-plugin/marketplace.json", ".github/plugin/marketplace.json", ".agents/plugins/marketplace.json"].map(
+      // Foreign catalog discovery priority: Codex, then Copilot, then Claude Code.
+      ...[".agents/plugins/marketplace.json", ".github/plugin/marketplace.json", ".claude-plugin/marketplace.json"].map(
         (file) => new URL(file, url).href,
       ),
     ]
@@ -936,7 +937,8 @@ function marketplaceCatalogURLs(value: string) {
     const root = source.slice(0, -".opencode/marketplace.json".length)
     return [
       source,
-      ...[".claude-plugin/marketplace.json", ".github/plugin/marketplace.json", ".agents/plugins/marketplace.json"].map(
+      // Foreign catalog discovery priority: Codex, then Copilot, then Claude Code.
+      ...[".agents/plugins/marketplace.json", ".github/plugin/marketplace.json", ".claude-plugin/marketplace.json"].map(
         (file) => root + file,
       ),
     ]
