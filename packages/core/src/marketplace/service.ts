@@ -195,7 +195,7 @@ const cachedIcon = Effect.fnUntraced(function* (
         const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase()
         if (!type || !/^image\/(?:png|jpeg|webp|gif|svg\+xml|x-icon)$/.test(type)) return url
         const bytes = await response.arrayBuffer()
-        if (bytes.byteLength > 256 * 1024) return url
+        if (bytes.byteLength > 4 * 1024 * 1024) return url
         return `data:${type};base64,${Buffer.from(bytes).toString("base64")}`
       }),
     ),

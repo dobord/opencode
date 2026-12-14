@@ -385,6 +385,32 @@ describe("marketplace catalogs", () => {
     )
   })
 
+  test.each([
+    ["file:///tmp/team-marketplace/", true, "codex"],
+    ["file:///tmp/team-marketplace/", false, "copilot"],
+    ["github:example/catalog", true, "codex"],
+    ["github:example/catalog", false, "copilot"],
+  ] as const)("selects the preferred foreign catalog for %s (Codex available: %s)", async (url, codex, format) => {
+    const source = createMarketplaceSource({ url })
+    const result = await loadMarketplace({
+      config: upsertMarketplaceSource({}, source),
+      fetch: async (input) => {
+        const path = new URL(String(input)).pathname
+        if (
+          path.endsWith("/.claude-plugin/marketplace.json") ||
+          path.endsWith("/.github/plugin/marketplace.json") ||
+          (codex && path.endsWith("/.agents/plugins/marketplace.json"))
+        ) {
+          return Response.json({ name: "Team", plugins: [{ name: "Review" }] })
+        }
+        return new Response("not found", { status: 404 })
+      },
+    })
+
+    expect(result.errors).toEqual([])
+    expect(result.listings[0]?.item.install.foreign?.format).toBe(format)
+  })
+
   test("rejects oversized catalog responses before parsing", async () => {
     const source = createMarketplaceSource({ url: "https://example.test/catalog.json" })
     const result = await loadMarketplace({
