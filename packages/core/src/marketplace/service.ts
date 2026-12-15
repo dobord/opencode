@@ -37,6 +37,7 @@ import { exportMarketplaceProfile, type MarketplaceProfile } from "../marketplac
 import { Config } from "../config.js"
 import { Location } from "../location.js"
 import { RepositoryCache } from "../repository-cache.js"
+import { Repository } from "../repository.js"
 import { Document } from "@opencode/schema/config"
 import { composeMarketplaceConfig } from "./overlay"
 import { MarketplaceRegistry } from "./registry.js"
@@ -212,7 +213,19 @@ const layer = Layer.effect(
     const location = yield* Location.Service
     const repositories = yield* RepositoryCache.Service
 
-    const resolveSourceReference = Effect.fnUntraced(function* (value: string, refresh: boolean, directory: string) {
+    const refreshRepository = (reference: Repository.RemoteReference) =>
+      repositories.ensure({ reference, refresh: true }).pipe(
+        Effect.catch((error) =>
+          reference.host === "github.com" && reference.remote.startsWith("git@github.com:")
+            ? repositories.ensure({
+                reference: Repository.parseRemote(`https://github.com/${reference.path}.git`),
+                refresh: true,
+              })
+            : Effect.fail(error),
+        ),
+      )
+
+    const resolveSourceReference = Effect.fnUntraced(function* (value: string, directory: string) {
       const repository = marketplaceGitReference(value)
       if (!repository) {
         return yield* Effect.tryPromise({
@@ -220,9 +233,7 @@ const layer = Layer.effect(
           catch: (error) => (error instanceof Error ? error : new Error(String(error))),
         })
       }
-      const checkout = yield* repositories
-        .ensure({ reference: repository, refresh })
-        .pipe(Effect.mapError((error) => new Error(error.message)))
+      const checkout = yield* refreshRepository(repository).pipe(Effect.mapError((error) => new Error(error.message)))
       const local = yield* Effect.tryPromise({
         try: () => resolveMarketplaceSourceReference(checkout.localPath),
         catch: (error) => (error instanceof Error ? error : new Error(String(error))),
@@ -234,20 +245,23 @@ const layer = Layer.effect(
       }
     })
 
-    const ensureSourceRepositories = Effect.fnUntraced(function* (state: MarketplaceState, refresh: boolean) {
+    const refreshSourceRepositories = Effect.fnUntraced(function* (state: MarketplaceState) {
       yield* Effect.forEach(
         state.sources ?? [],
         (source) => {
-          const repository = marketplaceGitReference(source.reference ?? source.url)
+          // Older HTTPS .git sources were stored as catalog URLs, not checkouts.
+          if (source.enabled === false || !source.url.startsWith("file:") || !source.reference) return Effect.void
+          const repository = marketplaceGitReference(source.reference)
           if (!repository) return Effect.void
-          return repositories.ensure({ reference: repository, refresh }).pipe(Effect.ignore)
+          return refreshRepository(repository).pipe(Effect.ignore)
         },
         { concurrency: "unbounded" },
       )
     })
 
     const loadView = Effect.fnUntraced(function* (state: MarketplaceState, refresh: boolean, cached = false) {
-      yield* ensureSourceRepositories(state, refresh)
+      // Opening the Marketplace must never wait for a Git clone or fetch.
+      if (refresh) yield* refreshSourceRepositories(state)
       const loaded = yield* Effect.tryPromise({
         try: (signal) =>
           loadMarketplace({
@@ -256,20 +270,21 @@ const layer = Layer.effect(
           }),
         catch: (error) => error,
       }).pipe(Effect.orDie)
-      if (refresh)
-        yield* Effect.forEach(
-          marketplaceSources({ marketplace: state }),
-          (source) => {
-            const error = loaded.errors.find((error) => error.source.id === source.id)
-            return registry.recordStatus({
-              id: source.id,
-              status: source.enabled === false ? "disabled" : error ? "failed" : "ready",
-              ...(error ? { message: error.message } : {}),
-            })
-          },
-          { discard: true },
+      const previousFailures = cached ? (yield* registry.statuses()).filter((status) => status.status === "failed") : []
+      const sourceStatus = marketplaceSources({ marketplace: state }).map((source) => {
+        if (source.enabled === false) return { id: source.id, status: "disabled" as const }
+        const error = loaded.errors.find((error) => error.source.id === source.id)
+        if (!error) return { id: source.id, status: "ready" as const }
+        // A cache miss can hide the reason the last refresh failed.
+        return (
+          previousFailures.find((status) => status.id === source.id) ?? {
+            id: source.id,
+            status: "failed" as const,
+            message: error.message,
+          }
         )
-      const statuses = yield* registry.statuses()
+      })
+      if (refresh) yield* Effect.forEach(sourceStatus, (status) => registry.recordStatus(status), { discard: true })
       const listings = yield* Effect.forEach(
         loaded.listings,
         (listing) =>
@@ -293,17 +308,25 @@ const layer = Layer.effect(
             return {
               ...publicListing(listing),
               item: { ...item, ...(item.icon ? { icon: { ...item.icon, ...Object.fromEntries(icons) } } : {}) },
+              ...(installed
+                ? {
+                    installed_components: {
+                      skills: marketplaceSkillComponents(installed.plan).map((skill) => ({
+                        id: skill.id,
+                        name: skill.name,
+                        description: skill.description,
+                      })),
+                      mcp: Object.keys(installed.plan.mcp ?? {}),
+                    },
+                  }
+                : {}),
               status: marketplaceStatus({ marketplace: state }, listing),
             }
           }),
         { concurrency: 4 },
       )
       return {
-        source_status: marketplaceSources({ marketplace: state }).map((source) =>
-          source.enabled === false
-            ? { id: source.id, status: "disabled" as const }
-            : (statuses.find((status) => status.id === source.id) ?? { id: source.id, status: "checking" as const }),
-        ),
+        source_status: sourceStatus,
         state: publicState(state),
         listings,
         errors: loaded.errors.map((error) => ({ ...error, source: publicSource(error.source) })),
@@ -367,23 +390,29 @@ const layer = Layer.effect(
       const preview = { ...listing, item: { ...listing.item, install: resolved.success.plan } }
       const status = marketplaceStatus({ marketplace: state }, listing)
       const conflicts = yield* conflictList(state, preview)
+      const install = preview.item.install
+      const trustWarning = !trusted(listing.source)
+      const setup = [
+        // The foreign adapter's catalog copy describes supported components; actual setup comes from resolution.
+        ...(install.foreign ? [] : (preview.item.setup ?? [])),
+        ...marketplaceInitialDisabledMcp(install).map(
+          (name) => `MCP ${name} is disabled and needs to be configured or enabled.`,
+        ),
+        ...(preview.item.requires_restart ? ["Restart required after installation."] : []),
+        ...resolved.success.warnings,
+      ]
       return {
         ok: true,
         key,
         action: status === "update" ? "update" : "install",
-        trust_warning: !trusted(listing.source),
+        trust_warning: trustWarning,
+        requires_confirmation: Boolean(conflicts.length || setup.length || preview.item.permissions?.length),
+        ...(setup.length ? { setup } : {}),
         conflicts,
         permissions: marketplacePermissions(preview.item),
-        summary: [marketplacePlanSummary(preview.item.install), ...resolved.success.warnings].join("; "),
+        summary: marketplacePlanSummary(install),
         fingerprint: confirmation(preview, conflicts),
       } satisfies MarketplacePlanResult & { fingerprint: string }
-    })
-
-    const plan = Effect.fn("MarketplaceService.plan")(function* (key: string) {
-      const result = yield* preview(key)
-      if (!result.ok) return result
-      const { fingerprint: _fingerprint, ...value } = result
-      return value
     })
 
     const findListing = Effect.fnUntraced(function* (state: MarketplaceState, key: string, refresh: boolean) {
@@ -803,7 +832,7 @@ const layer = Layer.effect(
         return revisionFailure(input.expectedRevision, state.revision ?? 0)
       }
       yield* MarketplaceOperationContext.phase("checking-source")
-      const resolved = yield* resolveSourceReference(input.url, true, location.directory).pipe(
+      const resolved = yield* resolveSourceReference(input.url, location.directory).pipe(
         Effect.map((value) => ({ ok: true as const, value })),
         Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
       )
@@ -936,6 +965,16 @@ const layer = Layer.effect(
             retryable: true,
           })
         const { fingerprint, ...plan } = result
+        if (command.apply_if_ready && !plan.requires_confirmation) {
+          const result = yield* install({
+            key: command.key,
+            expectedRevision: (yield* registry.read()).revision ?? 0,
+            expectedFingerprint: fingerprint,
+            acceptUntrusted: plan.trust_warning,
+          })
+          if (!result.ok) return yield* Effect.fail(operationFailure(result))
+          return { revision: result.view.state.revision ?? 0, changed: result.changed, connect_mcp: result.connect_mcp }
+        }
         return { plan, fingerprint }
       }
       if (command.kind === "refresh") {
@@ -983,7 +1022,7 @@ const layer = Layer.effect(
     return Service.of({
       execute,
       get,
-      plan,
+      plan: preview,
       install,
       updateAll,
       uninstall,

@@ -1,32 +1,19 @@
 import { Button } from "@opencode/ui/button"
 import { Match } from "effect"
-import { Dialog, DialogHeader, DialogTitle } from "@opencode/ui/dialog"
 import { Loader } from "@opencode/ui/loader"
-import { Switch } from "@opencode/ui/switch"
 import { TextField } from "@opencode/ui/text-field"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
-import { useData } from "@/runtime/server/current"
-import { useServer } from "@/runtime/server/current"
+import { useData, useServer } from "@/runtime/server/current"
 import { BackgroundMarketplacePanel } from "./background-panel"
-import { MarketplaceLogo } from "./logo"
 import { formatServerError } from "@/runtime/server/errors"
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
+import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
-import { busy, transition, type Event, type Listing, type State, type View } from "./machine"
-
-export function DialogMarketplace() {
-  const language = useLanguage()
-
-  return (
-    <Dialog size="large">
-      <DialogHeader>
-        <DialogTitle>{language.t("marketplace.title")}</DialogTitle>
-      </DialogHeader>
-      <MarketplacePanel />
-    </Dialog>
-  )
-}
+import { busy, transition, type Event, type Listing, type Plan, type State, type View } from "./machine"
+import { MarketplaceSources } from "./sources"
+import { MarketplaceEmpty } from "./empty"
+import { MarketplaceToolbar, type MarketplaceTab } from "./toolbar"
+import { MarketplaceInstallReview, MarketplacePackageCard } from "./package-card"
 
 export function MarketplacePanel() {
   const controller = useServer().ctx.marketplace
@@ -49,7 +36,7 @@ function LegacyMarketplacePanel() {
   const client = sdk.api.experimental.marketplace
   const location = () => data.location.default()
   const [state, setState] = createSignal<State>({ status: "idle", attempt: 0 })
-  const [form, setForm] = createStore({ tab: "discover", query: "", url: "", name: "" })
+  const [form, setForm] = createStore<{ tab: MarketplaceTab; query: string }>({ tab: "discover", query: "" })
   const lifetime = new AbortController()
   onCleanup(() => {
     lifetime.abort()
@@ -70,24 +57,30 @@ function LegacyMarketplacePanel() {
         ) &&
         `${listing.item.name} ${listing.item.description} ${listing.item.kind}`
           .toLowerCase()
-          .includes(form.query.toLowerCase()),
+          .includes(form.query.trim().toLowerCase()),
     )
 
+  const listingsByKey = createMemo(() => new Map(listings().map((listing) => [listing.key, listing])))
+
   async function run(task: (signal: AbortSignal) => Promise<View>, timeout = 60_000) {
-    if (disabled()) return
+    if (disabled()) return false
     dispatch({ type: "start" })
     const attempt = state().attempt
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(timeout)])
 
     try {
       dispatch({ type: "loaded", attempt, view: await task(signal) })
+
+      return true
     } catch (error) {
       dispatch({ type: "failed", attempt, error: formatServerError(error, language.t) })
+
+      return false
     }
   }
 
   const refresh = () => run((signal) => client.refresh({ location: location() }, { signal }))
-  onMount(() => void refresh())
+  onMount(() => void run((signal) => client.get({ location: location() }, { signal })))
 
   async function plan(listing: Listing) {
     if (disabled()) return
@@ -103,6 +96,20 @@ function LegacyMarketplacePanel() {
       )
 
       if (!result.ok) throw new Error(result.message)
+
+      if (
+        !(
+          result.requires_confirmation ??
+          (result.trust_warning || result.conflicts.length > 0 || !!listing.item.setup?.length)
+        )
+      ) {
+        const view = await apply(listing, result, AbortSignal.any([lifetime.signal, AbortSignal.timeout(360_000)]))
+
+        dispatch({ type: "loaded", attempt, view })
+
+        return
+      }
+
       dispatch({ type: "planned", attempt, listing, plan: result })
     } catch (error) {
       dispatch({ type: "failed", attempt, error: formatServerError(error, language.t) })
@@ -117,41 +124,30 @@ function LegacyMarketplacePanel() {
     return result.view
   }
 
-  const install = (listing: Listing) =>
-    // A cold repository download can take several minutes; do not abort the
-    // UI request while the server is still downloading it successfully.
-    run(
-      (signal) =>
-        mutation(
-          client.install(
-            {
-              location: location(),
-              key: listing.key,
-              expected_revision: revision(),
-              force: true,
-              accept_untrusted: true,
-            },
-            { signal },
-          ),
-        ),
-      360_000,
+  const apply = (listing: Listing, plan: Plan, signal: AbortSignal) =>
+    mutation(
+      client.install(
+        {
+          location: location(),
+          key: listing.key,
+          expected_revision: revision(),
+          expected_fingerprint: plan.fingerprint,
+          force: plan.conflicts.length > 0,
+          accept_untrusted: plan.trust_warning,
+        },
+        { signal },
+      ),
     )
 
   return (
-    <div class="flex flex-col gap-4 p-4 min-h-0 overflow-y-auto" data-scrollable>
-      <div class="flex flex-wrap gap-2">
-        <For each={["discover", "installed", "updates", "sources"] as const}>
-          {(tab) => (
-            <Button variant={form.tab === tab ? "neutral" : "ghost-muted"} onClick={() => setForm("tab", tab)}>
-              {language.t(`marketplace.tab.${tab}`)}
-            </Button>
-          )}
-        </For>
+    <div class="flex min-w-0 flex-col gap-4" data-focus-scope>
+      <MarketplaceToolbar tab={form.tab} select={(tab) => setForm("tab", tab)}>
         <Button disabled={disabled()} onClick={() => void refresh()}>
           {language.t("marketplace.refresh")}
         </Button>
         <Button
-          disabled={disabled()}
+          variant="ghost-muted"
+          disabled={disabled() || !view()}
           onClick={() =>
             void run(async (signal) => {
               await client.cachePrune({ location: location(), max_age_days: 30 }, { signal })
@@ -163,7 +159,8 @@ function LegacyMarketplacePanel() {
           {language.t("marketplace.prune")}
         </Button>
         <Button
-          disabled={disabled()}
+          variant="ghost-muted"
+          disabled={disabled() || !view()}
           onClick={() =>
             void run(async (signal) => {
               const result = await client.profileExport({ location: location() }, { signal })
@@ -180,7 +177,7 @@ function LegacyMarketplacePanel() {
         >
           {language.t("marketplace.export")}
         </Button>
-      </div>
+      </MarketplaceToolbar>
       <Show when={disabled()}>
         <Loader />
       </Show>
@@ -195,142 +192,78 @@ function LegacyMarketplacePanel() {
           </div>
         )}
       </Show>
-      <For each={view()?.errors}>
+      <For each={form.tab === "sources" ? undefined : view()?.errors}>
         {(error) => (
           <div role="alert">
             {error.source.name}: {error.message}
           </div>
         )}
       </For>
-      <Show when={state().status === "confirming" ? state() : undefined}>
-        {(current) => {
-          const confirmation = () => {
-            const value = current()
-
-            return value.status === "confirming" ? value : undefined
-          }
-
-          return (
-            <section class="flex flex-col gap-2 border rounded p-3">
-              <strong>{confirmation()?.listing.item.name}</strong>
-              <p>{confirmation()?.plan.summary}</p>
-              <Show when={confirmation()?.plan.trust_warning}>
-                <p>{language.t("marketplace.trustWarning")}</p>
-              </Show>
-              <For each={confirmation()?.plan.conflicts}>{(conflict) => <p>{conflict.path}</p>}</For>
-              <For each={confirmation()?.plan.permissions}>{(permission) => <code>{permission}</code>}</For>
-              <div class="flex gap-2">
-                <Button
-                  onClick={() => {
-                    const value = confirmation()
-
-                    if (value) void install(value.listing)
-                  }}
-                >
-                  {language.t("marketplace.confirm")}
-                </Button>
-                <Button variant="ghost-muted" onClick={() => dispatch({ type: "cancel" })}>
-                  {language.t("common.cancel")}
-                </Button>
-              </div>
-            </section>
-          )
-        }}
-      </Show>
       <Show
         when={form.tab !== "sources"}
         fallback={
-          <>
-            <TextField
-              value={form.url}
-              onChange={(value) => setForm("url", value)}
-              placeholder={language.t("marketplace.source.url")}
-            />
-            <TextField
-              value={form.name}
-              onChange={(value) => setForm("name", value)}
-              placeholder={language.t("marketplace.source.name")}
-            />
-            <Button
-              disabled={disabled() || !form.url.trim()}
-              onClick={() =>
-                void run((signal) =>
-                  mutation(
-                    client.sourceAdd(
-                      {
-                        location: location(),
-                        url: form.url,
-                        name: form.name || undefined,
-                        expected_revision: revision(),
-                        trust: "community",
-                      },
-                      { signal },
+          <Show when={view()}>
+            {(snapshot) => (
+              <MarketplaceSources
+                view={snapshot()}
+                busy={disabled}
+                add={async (url, name) => {
+                  const saved = await run((signal) =>
+                    mutation(
+                      client.sourceAdd(
+                        {
+                          location: location(),
+                          url,
+                          name,
+                          expected_revision: revision(),
+                          trust: "community",
+                        },
+                        { signal },
+                      ),
                     ),
-                  ),
-                )
-              }
-            >
-              {language.t("marketplace.source.add")}
-            </Button>
-            <For each={view()?.state.sources}>
-              {(source) => (
-                <div class="flex items-center gap-2">
-                  <span class="flex-1 min-w-0">
-                    <bdi>{source.name}</bdi>
-                    <br />
-                    <bdi dir="ltr">
-                      <code class="break-all">{source.reference ?? source.url}</code>
-                    </bdi>
-                  </span>
-                  <Switch
-                    checked={source.enabled !== false}
-                    disabled={disabled()}
-                    onChange={(enabled) =>
-                      void run((signal) =>
-                        mutation(
-                          client.sourceToggle(
-                            {
-                              location: location(),
-                              id: source.id,
-                              expected_revision: revision(),
-                              enabled,
-                            },
-                            { signal },
-                          ),
-                        ),
-                      )
-                    }
-                  >
-                    {source.name}
-                  </Switch>
-                  <Button
-                    disabled={disabled()}
-                    onClick={() =>
-                      void run((signal) =>
-                        mutation(
-                          client.sourceRemove(
-                            {
-                              location: location(),
-                              id: source.id,
-                              expected_revision: revision(),
-                            },
-                            { signal },
-                          ),
-                        ),
-                      )
-                    }
-                  >
-                    {language.t("marketplace.remove")}
-                  </Button>
-                </div>
-              )}
-            </For>
-          </>
+                  )
+
+                  return saved ? "saved" : undefined
+                }}
+                toggle={(id, enabled) =>
+                  void run((signal) =>
+                    mutation(
+                      client.sourceToggle(
+                        {
+                          location: location(),
+                          id,
+                          enabled,
+                          expected_revision: revision(),
+                        },
+                        { signal },
+                      ),
+                    ),
+                  )
+                }
+                remove={(id) =>
+                  void run((signal) =>
+                    mutation(
+                      client.sourceRemove(
+                        {
+                          location: location(),
+                          id,
+                          expected_revision: revision(),
+                        },
+                        { signal },
+                      ),
+                    ),
+                  )
+                }
+              />
+            )}
+          </Show>
         }
       >
         <TextField
           value={form.query}
           onChange={(value) => setForm("query", value)}
+          label={language.t("marketplace.search")}
+          hideLabel
           placeholder={language.t("marketplace.search")}
         />
         <Show when={form.tab === "updates"}>
@@ -353,104 +286,87 @@ function LegacyMarketplacePanel() {
             {language.t("marketplace.updateAll")}
           </Button>
         </Show>
-        <Show when={listings().length} fallback={<p>{language.t("marketplace.empty")}</p>}>
-          <For each={listings()}>
-            {(listing) => {
-              const installed = () => view()?.state.installed?.[listing.key]
+        <Show
+          when={listings().length}
+          fallback={
+            <MarketplaceEmpty
+              view={view()}
+              tab={form.tab}
+              query={form.query}
+              manageSources={() => setForm("tab", "sources")}
+            />
+          }
+        >
+          <For each={listings().map((listing) => listing.key)}>
+            {(key) => (
+              <Show when={listingsByKey().get(key)}>
+                {(listing) => {
+                  const installed = () => view()?.state.installed?.[key]
 
-              const toggle = (component: "package" | "skill" | "mcp", enabled: boolean, id?: string) =>
-                run((signal) =>
-                  mutation(
-                    client.toggle(
-                      {
-                        location: location(),
-                        key: listing.key,
-                        expected_revision: revision(),
-                        component,
-                        enabled,
-                        id,
-                      },
-                      { signal },
-                    ),
-                  ),
-                )
+                  const review = () => {
+                    const current = state()
 
-              return (
-                <section class="flex flex-col gap-2 border rounded p-3">
-                  <div class="flex items-center gap-2">
-                    <MarketplaceLogo item={listing.item} />
-                    <strong class="flex-1">{listing.item.name}</strong>
-                    <span>{listing.item.version}</span>
-                    <Show when={installed()}>
-                      <Switch
-                        checked={installed()?.enabled !== false}
-                        disabled={disabled()}
-                        onChange={(enabled) => void toggle("package", enabled)}
-                      >
-                        {language.t("marketplace.enabled")}
-                      </Switch>
-                    </Show>
-                  </div>
-                  <p>{listing.item.description}</p>
-                  <p>
-                    {listing.item.kind} · {listing.source.name} · {listing.source.trust}
-                  </p>
-                  <For each={listing.item.setup}>{(instruction) => <p>{instruction}</p>}</For>
-                  <div class="flex gap-2">
-                    <Show when={!installed() || listing.status === "update"}>
-                      <Button disabled={disabled()} onClick={() => void plan(listing)}>
-                        {language.t(installed() ? "marketplace.update" : "marketplace.install")}
-                      </Button>
-                    </Show>
-                    <Show when={installed()}>
-                      <Button
-                        disabled={disabled()}
-                        onClick={() =>
-                          void run((signal) =>
-                            mutation(
-                              client.uninstall(
-                                {
-                                  location: location(),
-                                  key: listing.key,
-                                  expected_revision: revision(),
-                                },
-                                { signal },
-                              ),
+                    if (current.status === "confirming" && current.listing.key === key) return current.plan
+                  }
+
+                  const toggle = (component: "package" | "skill" | "mcp", enabled: boolean, id?: string) =>
+                    run((signal) =>
+                      mutation(
+                        client.toggle(
+                          {
+                            location: location(),
+                            key,
+                            expected_revision: revision(),
+                            component,
+                            enabled,
+                            id,
+                          },
+                          { signal },
+                        ),
+                      ),
+                    )
+
+                  return (
+                    <MarketplacePackageCard
+                      listing={listing()}
+                      installed={installed()}
+                      busy={disabled()}
+                      reviewing={!!review()}
+                      install={() => void plan(listing())}
+                      toggle={toggle}
+                      uninstall={() =>
+                        void run((signal) =>
+                          mutation(
+                            client.uninstall(
+                              {
+                                location: location(),
+                                key,
+                                expected_revision: revision(),
+                              },
+                              { signal },
                             ),
-                          )
-                        }
-                      >
-                        {language.t("marketplace.uninstall")}
-                      </Button>
-                    </Show>
-                  </div>
-                  <Show when={installed()}>
-                    <For each={listing.item.install.skills?.items}>
-                      {(skill) => (
-                        <Switch
-                          checked={!installed()?.disabled_skills?.includes(skill.id)}
-                          disabled={disabled()}
-                          onChange={(enabled) => void toggle("skill", enabled, skill.id)}
-                        >
-                          {skill.name}
-                        </Switch>
-                      )}
-                    </For>
-                    <For each={Object.keys(listing.item.install.mcp ?? {})}>
-                      {(name) => (
-                        <Switch
-                          checked={!installed()?.disabled_mcp?.includes(name)}
-                          disabled={disabled()}
-                          onChange={(enabled) => void toggle("mcp", enabled, name)}
-                        >
-                          {name}
-                        </Switch>
-                      )}
-                    </For>
-                  </Show>
-                </section>
-              )
-            }}
+                          ),
+                        )
+                      }
+                    >
+                      <Show when={review()}>
+                        {(value) => (
+                          <MarketplaceInstallReview
+                            plan={value()}
+                            confirm={() => {
+                              const approved = value()
+
+                              void run((signal) => apply(listing(), approved, signal), 360_000)
+                            }}
+                            cancel={() => dispatch({ type: "cancel" })}
+                          />
+                        )}
+                      </Show>
+                    </MarketplacePackageCard>
+                  )
+                }}
+              </Show>
+            )}
           </For>
         </Show>
       </Show>

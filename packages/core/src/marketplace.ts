@@ -1,5 +1,8 @@
 import semver from "semver"
+import { stat } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
 import {
+  discoverLocalSkillCatalog,
   enrichForeignMarketplaceCatalog,
   parseForeignMarketplaceCatalog,
   type ForeignMarketplacePlugin,
@@ -175,6 +178,10 @@ export type MarketplaceListing = {
   catalog: MarketplaceCatalog
   item: MarketplaceCatalogItem
   orphaned?: boolean
+  installed_components?: {
+    skills: Pick<MarketplaceSkill, "id" | "name" | "description">[]
+    mcp: string[]
+  }
   catalog_url?: string
   catalog_digest?: string
 }
@@ -211,6 +218,9 @@ export type MarketplacePlanResult =
       key: string
       action: "install" | "update"
       trust_warning: boolean
+      requires_confirmation?: boolean
+      setup?: string[]
+      fingerprint?: string
       conflicts: MarketplaceConflict[]
       permissions: string[]
       summary: string
@@ -449,15 +459,28 @@ async function fetchMarketplaceCatalog(fetcher: MarketplaceFetch, source: Market
   const urls = marketplaceCatalogURLs(source.url)
   if (urls.length === 1) return load(urls[0]!)
   if (new URL(urls[0]!).protocol === "file:") {
-    let lastError: unknown
+    const errors: unknown[] = []
     for (const url of urls) {
       try {
         return await load(url)
       } catch (error) {
-        lastError = error
+        // A missing catalog is expected for a plain skill repository. Keep
+        // errors from existing manifests visible instead of hiding them.
+        const exists = await stat(fileURLToPath(url)).then(
+          () => true,
+          (error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT" || error.code === "ENOTDIR") return false
+            throw error
+          },
+        )
+        if (exists) errors.push(error)
       }
     }
-    throw lastError
+    if (errors.length) throw errors[0]
+    const url = normalizeMarketplaceURL(source.url)
+    const catalog = await discoverLocalSkillCatalog(fileURLToPath(url), source.name, MAX_CATALOG_ITEMS)
+    if (catalog) return { catalog, url, digest: undefined }
+    throw new Error("No marketplace catalog or SKILL.md files found")
   }
   // Prefer native catalogs deterministically, even when a repository also
   // publishes catalogs for other hosts. Do not race their response times.

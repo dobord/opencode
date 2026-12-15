@@ -1,21 +1,29 @@
-import { For, Show, createEffect } from "solid-js"
+import { For, Show, createEffect, createMemo } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Match } from "effect"
 import { Button } from "@opencode/ui/button"
 import { TextField } from "@opencode/ui/text-field"
-import { Switch } from "@opencode/ui/switch"
 import { Loader } from "@opencode/ui/loader"
 import { useServer } from "@/runtime/server/current"
 import { useLanguage } from "@/runtime/i18n/language"
 import { view, type Command } from "./operations-machine"
-import { OperationCard, OperationList } from "./operations-center"
+import { OperationList, preparedInstall, PreparedInstallReview } from "./operations-center"
 import { OperationStatus } from "./operation-status"
-import { MarketplaceLogo } from "./logo"
+import { MarketplaceSources } from "./sources"
+import { MarketplaceEmpty } from "./empty"
+import { MarketplaceToolbar, type MarketplaceTab } from "./toolbar"
+import { MarketplacePackageCard } from "./package-card"
 
 export function BackgroundMarketplacePanel() {
   const controller = useServer().ctx.marketplace
   const language = useLanguage()
-  const [form, setForm] = createStore({ tab: "discover", query: "", url: "", name: "" })
+
+  const [form, setForm] = createStore<{ tab: MarketplaceTab; query: string; dismissed: Record<string, string> }>({
+    tab: "discover",
+    query: "",
+    dismissed: {},
+  })
+
   const current = () => view(controller.state())
   const submit = (command: Command) => void controller.submit(command)
 
@@ -27,50 +35,55 @@ export function BackgroundMarketplacePanel() {
           Match.when("updates", () => listing.status === "update"),
           Match.orElse(() => listing.status !== "available"),
         ) &&
-        `${listing.item.name} ${listing.item.description}`.toLowerCase().includes(form.query.toLowerCase()),
+        `${listing.item.name} ${listing.item.description} ${listing.item.kind} ${listing.source.name}`
+          .toLowerCase()
+          .includes(form.query.trim().toLowerCase()),
     )
 
-  const latest = (target: string) =>
-    Object.values(controller.state().operations)
-      .filter((operation) => operation.target === target)
-      .toSorted((a, b) => b.created_at - a.created_at)[0]
+  const listingsByKey = createMemo(() => new Map(listings().map((listing) => [listing.key, listing])))
 
-  const plans = () =>
-    Object.values(controller.state().operations).filter(
-      (operation) =>
-        operation.kind === "prepare-install" &&
-        operation.status === "succeeded" &&
-        latest(operation.target ?? "")?.id === operation.id,
-    )
+  const operationsByTarget = createMemo(
+    () =>
+      new Map(
+        Object.values(controller.state().operations)
+          .toSorted((a, b) => a.id.localeCompare(b.id))
+          .map((operation) => [operation.target, operation]),
+      ),
+  )
+
+  const latest = (target: string) => operationsByTarget().get(target)
+
+  const needsRefresh = createMemo(
+    () => current()?.source_status?.some((source) => source.status === "checking") ?? false,
+  )
 
   createEffect(() => {
     if (
       controller.state().status === "ready" &&
-      current()?.source_status?.some((source) => source.status === "checking") &&
-      !controller.pending("refresh")
+      needsRefresh() &&
+      !Object.values(controller.state().operations).some((operation) => operation.kind === "refresh") &&
+      !controller.state().requests.refresh
     )
       submit({ kind: "refresh" })
   })
 
   return (
-    <div class="flex min-h-0 flex-col gap-4 overflow-y-auto p-4" data-scrollable>
-      <div class="flex flex-wrap gap-2">
-        <For each={["discover", "installed", "updates", "sources"] as const}>
-          {(tab) => (
-            <Button variant={form.tab === tab ? "neutral" : "ghost-muted"} onClick={() => setForm("tab", tab)}>
-              {language.t(`marketplace.tab.${tab}`)}
-            </Button>
-          )}
-        </For>
-        <Button disabled={controller.pending("refresh")} onClick={() => submit({ kind: "refresh" })}>
+    <div class="flex min-w-0 flex-col gap-4" data-focus-scope>
+      <MarketplaceToolbar tab={form.tab} select={(tab) => setForm("tab", tab)}>
+        <Button disabled={!current() || controller.pending("refresh")} onClick={() => submit({ kind: "refresh" })}>
           {language.t("marketplace.refresh")}
         </Button>
-        <Button disabled={controller.pending("prune")} onClick={() => submit({ kind: "prune", max_age_days: 30 })}>
+        <Button
+          variant="ghost-muted"
+          disabled={!current() || controller.pending("prune")}
+          onClick={() => submit({ kind: "prune", max_age_days: 30 })}
+        >
           {language.t("marketplace.prune")}
         </Button>
         <Button onClick={() => controller.open(true)}>{language.t("marketplace.operations.title")}</Button>
         <Button
-          disabled={controller.pending("profile")}
+          variant="ghost-muted"
+          disabled={!current() || controller.pending("profile")}
           onClick={() =>
             void controller.exportProfile().then((profile) => {
               if (!profile) return
@@ -89,7 +102,7 @@ export function BackgroundMarketplacePanel() {
         >
           {language.t("marketplace.export")}
         </Button>
-      </div>
+      </MarketplaceToolbar>
       <Show when={controller.state().status === "loading" && !current()}>
         <Loader />
       </Show>
@@ -101,7 +114,7 @@ export function BackgroundMarketplacePanel() {
             return state.status === "failed" ? state.error : ""
           })()}
         </p>
-        <Button onClick={() => void controller.load()}>{language.t("marketplace.operations.recheck")}</Button>
+        <Button onClick={() => void controller.load()}>{language.t("marketplace.retryLoad")}</Button>
       </Show>
       <For each={Object.entries(controller.state().requests)}>
         {([key, request]) => (
@@ -113,12 +126,7 @@ export function BackgroundMarketplacePanel() {
           </Show>
         )}
       </For>
-      <Show
-        when={controller.state().open}
-        fallback={
-          <For each={plans()}>{(operation) => <OperationCard operation={operation} controller={controller} />}</For>
-        }
-      >
+      <Show when={controller.state().open}>
         <section class="flex flex-col gap-2" aria-label={language.t("marketplace.operations.title")}>
           <div class="flex items-center justify-between gap-2">
             <strong>{language.t("marketplace.operations.title")}</strong>
@@ -136,166 +144,102 @@ export function BackgroundMarketplacePanel() {
             <TextField
               value={form.query}
               onChange={(value) => setForm("query", value)}
+              label={language.t("marketplace.search")}
+              hideLabel
               placeholder={language.t("marketplace.search")}
             />
             <Show when={form.tab === "updates"}>
-              <Button disabled={controller.pending("update-all")} onClick={() => submit({ kind: "update-all" })}>
+              <Button
+                disabled={
+                  !current()?.listings.some((listing) => listing.status === "update") ||
+                  controller.pending("update-all")
+                }
+                onClick={() => submit({ kind: "update-all" })}
+              >
                 {language.t("marketplace.updateAll")}
               </Button>
             </Show>
-            <Show when={listings().length} fallback={<p>{language.t("marketplace.empty")}</p>}>
-              <For each={listings()}>
-                {(listing) => {
-                  const installed = () => current()?.state.installed?.[listing.key]
+            <Show
+              when={listings().length}
+              fallback={
+                <MarketplaceEmpty
+                  view={current()}
+                  tab={form.tab}
+                  query={form.query}
+                  manageSources={() => setForm("tab", "sources")}
+                />
+              }
+            >
+              <For each={listings().map((listing) => listing.key)}>
+                {(key) => (
+                  <Show when={listingsByKey().get(key)}>
+                    {(listing) => {
+                      const installed = () => current()?.state.installed?.[key]
 
-                  const toggle = (component: "package" | "skill" | "mcp", enabled: boolean, id?: string) =>
-                    submit({ kind: "toggle", key: listing.key, component, enabled, id })
+                      const review = () => {
+                        const operation = latest(key)
 
-                  return (
-                    <section class="flex flex-col gap-2 rounded border p-3">
-                      <div class="flex items-center gap-2">
-                        <MarketplaceLogo item={listing.item} />
-                        <strong class="flex-1">
-                          <bdi>{listing.item.name}</bdi>
-                        </strong>
-                        <bdi>{listing.item.version}</bdi>
-                        <Show when={installed()}>
-                          <Switch
-                            checked={installed()?.enabled !== false}
-                            disabled={controller.pending(listing.key)}
-                            onChange={(enabled) => toggle("package", enabled)}
-                          >
-                            {language.t("marketplace.enabled")}
-                          </Switch>
-                        </Show>
-                      </div>
-                      <p>{listing.item.description}</p>
-                      <p>
-                        <bdi>{listing.source.name}</bdi> · {listing.item.kind} · {listing.source.trust}
-                      </p>
-                      <For each={listing.item.setup}>{(instruction) => <p>{instruction}</p>}</For>
-                      <Show when={latest(listing.key)}>
-                        {(operation) => (
-                          <>
-                            <OperationStatus operation={operation} />
-                            <Show when={operation().status === "failed"}>
-                              <p role="alert">
-                                {(() => {
-                                  const value = operation()
+                        if (operation && form.dismissed[key] !== operation.id && preparedInstall(operation))
+                          return operation
+                      }
 
-                                  return value.status === "failed" ? value.error.message : ""
-                                })()}
-                              </p>
-                            </Show>
-                          </>
-                        )}
-                      </Show>
-                      <div class="flex gap-2">
-                        <Show when={!installed() || listing.status === "update"}>
-                          <Button
-                            disabled={controller.pending(listing.key)}
-                            onClick={() => submit({ kind: "prepare-install", key: listing.key })}
-                          >
-                            {language.t(installed() ? "marketplace.update" : "marketplace.install")}
-                          </Button>
-                        </Show>
-                        <Show when={installed()}>
-                          <Button
-                            disabled={controller.pending(listing.key)}
-                            onClick={() => submit({ kind: "uninstall", key: listing.key })}
-                          >
-                            {language.t("marketplace.uninstall")}
-                          </Button>
-                        </Show>
-                      </div>
-                      <Show when={installed()}>
-                        <For each={listing.item.install.skills?.items}>
-                          {(skill) => (
-                            <Switch
-                              checked={!installed()?.disabled_skills?.includes(skill.id)}
-                              disabled={controller.pending(listing.key)}
-                              onChange={(enabled) => toggle("skill", enabled, skill.id)}
-                            >
-                              {skill.name}
-                            </Switch>
-                          )}
-                        </For>
-                        <For each={Object.keys(listing.item.install.mcp ?? {})}>
-                          {(name) => (
-                            <Switch
-                              checked={!installed()?.disabled_mcp?.includes(name)}
-                              disabled={controller.pending(listing.key)}
-                              onChange={(enabled) => toggle("mcp", enabled, name)}
-                            >
-                              {name}
-                            </Switch>
-                          )}
-                        </For>
-                      </Show>
-                    </section>
-                  )
-                }}
+                      return (
+                        <MarketplacePackageCard
+                          listing={listing()}
+                          installed={installed()}
+                          busy={controller.pending(key)}
+                          reviewing={!!review()}
+                          install={() => submit({ kind: "prepare-install", key, apply_if_ready: true })}
+                          uninstall={() => submit({ kind: "uninstall", key })}
+                          toggle={(component, enabled, id) => submit({ kind: "toggle", key, component, enabled, id })}
+                        >
+                          <Show when={!controller.state().open && review()}>
+                            {(operation) => (
+                              <PreparedInstallReview
+                                operation={operation()}
+                                controller={controller}
+                                cancel={() => setForm("dismissed", key, operation().id)}
+                              />
+                            )}
+                          </Show>
+                          <Show when={latest(key)}>
+                            {(operation) => (
+                              <>
+                                <OperationStatus operation={operation} />
+                                <Show when={operation().status === "failed"}>
+                                  <p role="alert">
+                                    {(() => {
+                                      const value = operation()
+
+                                      return value.status === "failed" ? value.error.message : ""
+                                    })()}
+                                  </p>
+                                </Show>
+                              </>
+                            )}
+                          </Show>
+                        </MarketplacePackageCard>
+                      )
+                    }}
+                  </Show>
+                )}
               </For>
             </Show>
           </>
         }
       >
-        <TextField
-          value={form.url}
-          onChange={(value) => setForm("url", value)}
-          placeholder={language.t("marketplace.source.url")}
-        />
-        <TextField
-          value={form.name}
-          onChange={(value) => setForm("name", value)}
-          placeholder={language.t("marketplace.source.name")}
-        />
-        <Button
-          disabled={!form.url.trim() || controller.pending(form.url.trim())}
-          onClick={() =>
-            submit({ kind: "source-add", url: form.url.trim(), name: form.name || undefined, trust: "community" })
-          }
-        >
-          {language.t("marketplace.source.add")}
-        </Button>
-        <For each={current()?.state.sources}>
-          {(source) => (
-            <section class="flex flex-col gap-2 rounded border p-3">
-              <strong>
-                <bdi>{source.name}</bdi>
-              </strong>
-              <bdi dir="ltr" class="break-all">
-                <code>{source.reference ?? source.url}</code>
-              </bdi>
-              <Show when={current()?.source_status?.find((status) => status.id === source.id)}>
-                {(status) => (
-                  <p>
-                    {language.t(`marketplace.operations.source.${status().status}`)}
-                    {status().message ? `: ${status().message}` : ""}
-                  </p>
-                )}
-              </Show>
-              <Show when={latest(source.id) ?? latest(source.reference ?? source.url)}>
-                {(operation) => <OperationStatus operation={operation} />}
-              </Show>
-              <div class="flex items-center gap-2">
-                <Switch
-                  checked={source.enabled !== false}
-                  disabled={controller.pending(source.id)}
-                  onChange={(enabled) => submit({ kind: "source-toggle", id: source.id, enabled })}
-                >
-                  {source.name}
-                </Switch>
-                <Button
-                  disabled={controller.pending(source.id)}
-                  onClick={() => submit({ kind: "source-remove", id: source.id })}
-                >
-                  {language.t("marketplace.remove")}
-                </Button>
-              </div>
-            </section>
+        <Show when={current()}>
+          {(snapshot) => (
+            <MarketplaceSources
+              view={snapshot()}
+              busy={controller.pending}
+              operation={latest}
+              add={(url, name) => controller.submit({ kind: "source-add", url, name, trust: "community" })}
+              toggle={(id, enabled) => submit({ kind: "source-toggle", id, enabled })}
+              remove={(id) => submit({ kind: "source-remove", id })}
+            />
           )}
-        </For>
+        </Show>
       </Show>
     </div>
   )

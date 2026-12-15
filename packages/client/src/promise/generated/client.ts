@@ -2509,6 +2509,7 @@ export function make(options: ClientOptions) {
               body: {
                 key: input["key"],
                 expected_revision: input["expected_revision"],
+                expected_fingerprint: input["expected_fingerprint"],
                 force: input["force"],
                 accept_untrusted: input["accept_untrusted"],
               },

@@ -3,6 +3,8 @@ import { errorMessage } from "../../util/error"
 import { Schema } from "effect"
 import { onCleanup, onMount } from "solid-js"
 import { openMarketplaceBackground } from "./marketplace-background"
+import { manageMarketplaceSource, promptMarketplaceSource } from "./marketplace-sources"
+import { reviewMarketplaceInstall, selectMarketplace, selectMarketplacePackage } from "./marketplace-dialog"
 
 async function open(context: Plugin.Context) {
   const client = context.client.experimental.marketplace
@@ -16,7 +18,7 @@ async function open(context: Plugin.Context) {
           Schema.is(
             Schema.Struct({
               name: Schema.Literal("ClientError"),
-              cause: Schema.Struct({ status: Schema.Literal(404) }),
+              cause: Schema.Struct({ status: Schema.Literals([404, 503]) }),
             }),
           )(error)
         )
@@ -28,24 +30,14 @@ async function open(context: Plugin.Context) {
     for (;;) {
       const view = await client.get({ location })
       const expected_revision = view.state.revision ?? 0
-      const selected = await context.ui.dialog.select({
-        title: "Marketplace",
-        options: [
-          { title: "Refresh catalogs", value: "refresh", category: "Actions" },
-          { title: "Add catalog source", value: "source-add", category: "Actions" },
-          { title: "Manage catalog sources", value: "sources", category: "Actions" },
-          { title: "Update all packages", value: "update-all", category: "Actions" },
-          { title: "Export profile", value: "profile", category: "Actions" },
-          { title: "Prune unused cache", value: "prune", category: "Actions" },
-          ...view.listings.map((listing) => ({
-            title: listing.item.name,
-            value: `item:${listing.key}`,
-            description: listing.item.description,
-            footer: listing.status,
-            category: listing.item.kind,
-          })),
-        ],
-      })
+      const selected = await selectMarketplace(context, view, [
+        { title: "Refresh catalogs", value: "refresh", category: "Actions" },
+        { title: "Add catalog source", value: "source-add", category: "Actions" },
+        { title: "Manage catalog sources", value: "sources", category: "Actions" },
+        { title: "Update all packages", value: "update-all", category: "Actions" },
+        { title: "Export profile", value: "profile", category: "Actions" },
+        { title: "Prune unused cache", value: "prune", category: "Actions" },
+      ])
       if (!selected) return
       if (selected === "refresh") {
         const refreshed = await client.refresh({ location })
@@ -69,64 +61,22 @@ async function open(context: Plugin.Context) {
       }
       const result = await (async () => {
         if (selected === "source-add") {
-          const url = await context.ui.dialog.prompt({
-            title: "Add catalog source",
-            placeholder: "Catalog URL or local path",
-          })
+          const url = await promptMarketplaceSource(context)
           if (!url) return
           return client.sourceAdd({ location, expected_revision, url, trust: "community" })
         }
         if (selected === "sources") {
-          const id = await context.ui.dialog.select({
-            title: "Catalog sources",
-            options: (view.state.sources ?? []).map((source) => ({
-              title: source.name,
-              description: source.reference ?? source.url,
-              value: source.id,
-              footer: source.enabled === false ? "disabled" : "enabled",
-            })),
-          })
-          const source = view.state.sources?.find((source) => source.id === id)
-          if (!source) return
-          const action = await context.ui.dialog.select({
-            title: source.name,
-            options: [
-              { title: source.enabled === false ? "Enable" : "Disable", value: "toggle" },
-              { title: "Remove source", value: "remove" },
-            ],
-          })
-          if (action === "remove") return client.sourceRemove({ location, expected_revision, id: source.id })
-          if (action === "toggle")
-            return client.sourceToggle({
-              location,
-              expected_revision,
-              id: source.id,
-              enabled: source.enabled === false,
-            })
-          return
+          const command = await manageMarketplaceSource(context, view)
+          if (!command) return
+          if (command.kind === "source-remove")
+            return client.sourceRemove({ location, expected_revision, id: command.id })
+          return client.sourceToggle({ location, expected_revision, id: command.id, enabled: command.enabled })
         }
         if (selected === "update-all") return client.updateAll({ location, expected_revision })
         const listing = view.listings.find((listing) => `item:${listing.key}` === selected)
         if (!listing) return
         const installed = view.state.installed?.[listing.key]
-        const actions = [
-          { title: installed ? "Update" : "Install", value: "install" },
-          ...(installed
-            ? [
-                { title: "Uninstall", value: "uninstall" },
-                { title: installed.enabled === false ? "Enable package" : "Disable package", value: "toggle" },
-                ...(listing.item.install.skills?.items ?? []).map((skill) => ({
-                  title: `${installed.disabled_skills?.includes(skill.id) ? "Enable" : "Disable"} skill: ${skill.name}`,
-                  value: `skill:${skill.id}`,
-                })),
-                ...Object.keys(listing.item.install.mcp ?? {}).map((name) => ({
-                  title: `${installed.disabled_mcp?.includes(name) ? "Enable" : "Disable"} MCP: ${name}`,
-                  value: `mcp:${name}`,
-                })),
-              ]
-            : []),
-        ]
-        const action = await context.ui.dialog.select({ title: listing.item.name, options: actions })
+        const action = await selectMarketplacePackage(context, listing, installed, installed ? "Update" : "Install")
         if (!action) return
         if (action === "uninstall") return client.uninstall({ location, expected_revision, key: listing.key })
         if (action === "toggle")
@@ -161,25 +111,21 @@ async function open(context: Plugin.Context) {
         }
         const plan = await client.plan({ location, key: listing.key })
         if (!plan.ok) throw new Error(plan.message)
-        const confirmed = await context.ui.dialog.confirm({
-          title: `Install ${listing.item.name}`,
-          message: [
-            plan.summary,
-            ...(plan.trust_warning
-              ? ["This catalog is not verified. Extensions can execute code on your computer."]
-              : []),
-            ...plan.conflicts.map((conflict) => `Override: ${conflict.path}`),
-            ...plan.permissions,
-          ].join("\n"),
-        })
-        if (confirmed)
-          return client.install({
+        const review =
+          plan.requires_confirmation ??
+          (plan.trust_warning || plan.conflicts.length > 0 || !!listing.item.setup?.length)
+        if (review && !(await reviewMarketplaceInstall(context, plan, listing.item.name))) return
+        return client.install(
+          {
             location,
             expected_revision,
+            expected_fingerprint: plan.fingerprint,
             key: listing.key,
             force: plan.conflicts.length > 0,
             accept_untrusted: plan.trust_warning,
-          })
+          },
+          { signal: AbortSignal.timeout(360_000) },
+        )
       })()
       if (result && !result.ok) await context.ui.dialog.alert({ title: "Marketplace", message: result.message })
     }
@@ -206,7 +152,9 @@ function Commands(props: { context: Plugin.Context }) {
           message:
             operation.status === "failed"
               ? operation.error.message
-              : `${operation.kind}: ${operation.status}. Open Marketplace operations for details.`,
+              : operation.status === "succeeded" && operation.result.plan?.ok
+                ? "Review required. Open the package or Marketplace operations to continue."
+                : `${operation.kind}: ${operation.status}. Open Marketplace operations for details.`,
           variant:
             operation.status === "failed"
               ? "error"

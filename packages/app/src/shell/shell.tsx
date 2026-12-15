@@ -412,7 +412,9 @@ function MainShell(props: ParentProps) {
       <div data-slot="composer-touch-bar-mount" class="order-last shrink-0" />
       <PluginSlot at="window.bottom" input={{}} />
       <ToastRegion />
-      <MarketplaceOperationsCenter />
+      <Show when={!settings.active()}>
+        <MarketplaceOperationsCenter />
+      </Show>
       <UploadToastHost />
     </div>
   )

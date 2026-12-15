@@ -54,7 +54,7 @@ export function createMarketplaceController(
           Schema.is(
             Schema.Struct({
               name: Schema.Literal("ClientError"),
-              cause: Schema.Struct({ status: Schema.Literal(404) }),
+              cause: Schema.Struct({ status: Schema.Literals([404, 503]) }),
             }),
           )(error),
       })
@@ -69,30 +69,27 @@ export function createMarketplaceController(
     if (!previous && notify && owner)
       runWithOwner(owner, () =>
         notifications.add(
-          toaster.show(
-            ({ toastId }) => (
-              <Toast toastId={toastId}>
-                <Toast.Content>
-                  <Toast.Title>{language.t("marketplace.title")}</Toast.Title>
-                  <Toast.Description>
-                    <OperationStatus operation={() => state().operations[operation.id] ?? operation} />
-                  </Toast.Description>
-                  <Toast.Actions>
-                    <Button
-                      onClick={() => {
-                        dispatch({ type: "open", open: true })
-                        toaster.dismiss(toastId)
-                      }}
-                    >
-                      {language.t("marketplace.operations.details")}
-                    </Button>
-                  </Toast.Actions>
-                </Toast.Content>
-                <Toast.CloseButton />
-              </Toast>
-            ),
-            { persistent: true },
-          ),
+          toaster.show(({ toastId }) => (
+            <Toast toastId={toastId}>
+              <Toast.Content>
+                <Toast.Title>{language.t("marketplace.title")}</Toast.Title>
+                <Toast.Description>
+                  <OperationStatus operation={() => state().operations[operation.id] ?? operation} />
+                </Toast.Description>
+                <Toast.Actions>
+                  <Button
+                    onClick={() => {
+                      dispatch({ type: "open", open: true })
+                      toaster.dismiss(toastId)
+                    }}
+                  >
+                    {language.t("marketplace.operations.details")}
+                  </Button>
+                </Toast.Actions>
+              </Toast.Content>
+              <Toast.CloseButton />
+            </Toast>
+          )),
         ),
       )
 

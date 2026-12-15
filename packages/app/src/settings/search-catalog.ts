@@ -1,5 +1,6 @@
 import type { useLanguage } from "@/runtime/i18n/language"
 import type { SettingsProjectTab, SettingsRootTab, SettingsServerTab } from "./surface"
+import type { SettingsSubtab } from "./route"
 
 type Label = Parameters<ReturnType<typeof useLanguage>["t"]>[0]
 
@@ -11,7 +12,7 @@ type Entry<Tab> = {
   keywords?: string
   description?: Label
   section?: Label
-  subtab?: "mcps" | "plugins" | "skills" | "lsps"
+  subtab?: SettingsSubtab
   available?: "desktop" | "linux" | "browser" | "mobile" | "classic-questions" | "model-roles" | "no-model-roles"
 }
 
@@ -440,6 +441,13 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     keywords: "extension gui built-in",
   },
   { tab: "extensions", subtab: "skills", label: "settings.extensions.tab.skills" },
+  {
+    tab: "extensions",
+    subtab: "marketplace",
+    label: "marketplace.title",
+    description: "marketplace.source.description",
+    keywords: "source catalog repository github claude codex copilot",
+  },
   {
     tab: "servers",
     label: "settings.general.row.shell.title",

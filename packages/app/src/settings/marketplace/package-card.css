@@ -1,0 +1,52 @@
+.marketplace-package {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 16px;
+  border: 1px solid var(--v2-border-border-base);
+  border-radius: 8px;
+  line-height: var(--line-height-base);
+  overflow-wrap: anywhere;
+}
+
+.marketplace-package-header,
+.marketplace-package-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.marketplace-package-actions {
+  flex-wrap: wrap;
+}
+
+.marketplace-package-meta {
+  color: var(--v2-text-text-muted);
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+}
+
+.marketplace-package-components,
+.marketplace-install-review {
+  border-block-start: 1px solid var(--v2-border-border-base);
+  padding-block-start: 12px;
+}
+
+.marketplace-package-components summary {
+  inline-size: fit-content;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.marketplace-component {
+  display: grid;
+  gap: 4px;
+  padding-block: 8px;
+}
+
+.marketplace-install-review {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}

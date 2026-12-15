@@ -33,9 +33,11 @@ export type SettingsServerTab =
 
 export type SettingsProjectTab = "general" | "workspaces" | "extensions"
 
+export type SettingsSubtab = "mcps" | "plugins" | "skills" | "lsps" | "marketplace"
+
 type SettingsViewState = {
   target?: string
-  subtab?: "mcps" | "plugins" | "skills" | "lsps"
+  subtab?: SettingsSubtab
   searchActivation?: number
 }
 
@@ -82,6 +84,7 @@ const subtabs: Record<NonNullable<SettingsView["subtab"]>, true> = {
   plugins: true,
   skills: true,
   lsps: true,
+  marketplace: true,
 }
 
 export function parseSettingsView(
@@ -97,7 +100,14 @@ export function parseSettingsView(
   const nested = subtab && isSubtab(subtab) && tab === "extensions" ? subtab : undefined
 
   if (project && server && isProjectTab(tab))
-    return { type: "project", server, project, tab, subtab: nested, ...transient }
+    return {
+      type: "project",
+      server,
+      project,
+      tab,
+      subtab: nested === "marketplace" ? undefined : nested,
+      ...transient,
+    }
 
   // Links to a server's own page, which the Servers page replaced, name a server without a tab.
   if (!project && server && !params.has("tab")) return { type: "root", tab: "servers", server, ...transient }

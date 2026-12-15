@@ -3,9 +3,48 @@ import { Button } from "@opencode/ui/button"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useLanguage } from "@/runtime/i18n/language"
+import { SettingsList } from "@/settings/list"
 import type { createMarketplaceController } from "./controller"
 import { active, cancellable, type Operation } from "./operations-machine"
 import { OperationStatus } from "./operation-status"
+import { MarketplaceInstallReview } from "./package-card"
+
+export function preparedInstall(operation?: Operation) {
+  if (operation?.status !== "succeeded" || !operation.result.plan?.ok || !operation.result.fingerprint) return
+
+  return { plan: operation.result.plan, fingerprint: operation.result.fingerprint }
+}
+
+export function PreparedInstallReview(props: {
+  operation: Operation
+  controller: ReturnType<typeof createMarketplaceController>
+  cancel?: () => void
+}) {
+  return (
+    <Show when={preparedInstall(props.operation)}>
+      {(prepared) => (
+        <MarketplaceInstallReview
+          plan={prepared().plan}
+          disabled={props.controller.pending(prepared().plan.key)}
+          cancel={props.cancel}
+          confirm={() => {
+            const value = prepared()
+            void props.controller.submit(
+              {
+                kind: "install",
+                key: value.plan.key,
+                expected_fingerprint: value.fingerprint,
+                force: value.plan.conflicts.length > 0,
+                accept_untrusted: value.plan.trust_warning,
+              },
+              props.operation.location,
+            )
+          }}
+        />
+      )}
+    </Show>
+  )
+}
 
 export function OperationCard(props: {
   operation: Operation
@@ -14,21 +53,19 @@ export function OperationCard(props: {
   const language = useLanguage()
 
   const plan = () => {
-    const operation = props.operation
-
-    return operation.status === "succeeded" && operation.result.plan?.ok
-      ? { plan: operation.result.plan, fingerprint: operation.result.fingerprint }
-      : undefined
+    return !Object.values(props.controller.state().operations).some(
+      (other) => other.target === props.operation.target && other.id > props.operation.id,
+    )
   }
 
   const error = () => (props.operation.status === "failed" ? props.operation.error.message : undefined)
   const mcp = () => (props.operation.status === "succeeded" ? props.operation.result.connect_mcp : undefined)
 
   return (
-    <section class="flex flex-col gap-2 border rounded p-3">
+    <section data-component="settings-row" class="marketplace-operation">
       <OperationStatus operation={() => props.operation} />
       <Show when={props.operation.target}>
-        <bdi dir="auto" class="break-all">
+        <bdi dir="ltr" class="marketplace-package-meta">
           {props.operation.target}
         </bdi>
       </Show>
@@ -59,67 +96,52 @@ export function OperationCard(props: {
         )}
       </For>
       <Show when={plan()}>
-        {(prepared) => (
-          <>
-            <p>{prepared().plan.summary}</p>
-            <Show when={prepared().plan.trust_warning}>
-              <p>{language.t("marketplace.trustWarning")}</p>
-            </Show>
-            <For each={prepared().plan.conflicts}>{(conflict) => <code>{conflict.path}</code>}</For>
-            <For each={prepared().plan.permissions}>{(permission) => <code>{permission}</code>}</For>
-            <Button
-              disabled={props.controller.pending(prepared().plan.key)}
-              onClick={() => {
-                const value = prepared()
-
-                if (value.fingerprint)
-                  void props.controller.submit(
-                    {
-                      kind: "install",
-                      key: value.plan.key,
-                      expected_fingerprint: value.fingerprint,
-                      force: value.plan.conflicts.length > 0,
-                      accept_untrusted: value.plan.trust_warning,
-                    },
-                    props.operation.location,
-                  )
-              }}
-            >
-              {language.t("marketplace.confirm")}
-            </Button>
-          </>
-        )}
+        <PreparedInstallReview operation={props.operation} controller={props.controller} />
       </Show>
       <Show when={cancellable(props.operation)}>
         <Button variant="ghost-muted" onClick={() => void props.controller.cancel(props.operation)}>
           {language.t("common.cancel")}
         </Button>
       </Show>
-      <Show when={props.operation.status === "failed" || props.operation.status === "interrupted"}>
-        <Button
-          variant="ghost-muted"
-          onClick={() => {
-            void props.controller.load()
-            props.controller.open(true)
-          }}
-        >
-          {language.t("marketplace.operations.recheck")}
-        </Button>
+      <Show
+        when={
+          (props.operation.kind === "prepare-install" || props.operation.kind === "install") &&
+          (props.operation.status === "failed" || props.operation.status === "interrupted") &&
+          props.operation.target
+        }
+      >
+        {(target) => (
+          <Button
+            variant="ghost-muted"
+            disabled={props.controller.pending(target())}
+            onClick={() =>
+              void props.controller.submit({ kind: "prepare-install", key: target() }, props.operation.location)
+            }
+          >
+            {language.t("marketplace.operations.recheck")}
+          </Button>
+        )}
       </Show>
     </section>
   )
 }
 
 export function OperationList(props: { controller: ReturnType<typeof createMarketplaceController> }) {
+  const language = useLanguage()
+
   const operations = () =>
     Object.values(props.controller.state().operations)
       .toSorted((a, b) => b.created_at - a.created_at)
       .filter((operation, index) => index < 30 || active(operation))
 
   return (
-    <For each={operations().map((operation) => operation.id)}>
-      {(id) => <OperationCard operation={props.controller.state().operations[id]} controller={props.controller} />}
-    </For>
+    <Show when={operations().length} fallback={<p>{language.t("marketplace.operations.empty")}</p>}>
+      <SettingsList variant="catalog">
+        <For each={operations().map((operation) => operation.id)}>
+          {(id) => <OperationCard operation={props.controller.state().operations[id]} controller={props.controller} />}
+        </For>
+      </SettingsList>
+    </Show>
   )
 }
 
@@ -145,7 +167,8 @@ export function MarketplaceOperationsCenter() {
                   </Button>
                   <Show when={controller().state().open}>
                     <section
-                      class="flex max-h-[65vh] flex-col gap-2 overflow-y-auto rounded border bg-background-base p-3 shadow-lg"
+                      class="marketplace-operations-popover flex max-h-[65vh] flex-col gap-2 overflow-y-auto p-3"
+                      data-floating-overlay
                       data-scrollable
                       aria-label={language.t("marketplace.operations.title")}
                     >
@@ -155,7 +178,7 @@ export function MarketplaceOperationsCenter() {
                           {language.t("common.close")}
                         </Button>
                       </div>
-                      <bdi dir="ltr" class="break-all text-12">
+                      <bdi dir="ltr" class="marketplace-package-meta break-all">
                         {controller().state().status === "idle" ? "" : ServerConnection.key(server)}
                       </bdi>
                       <OperationList controller={controller()} />

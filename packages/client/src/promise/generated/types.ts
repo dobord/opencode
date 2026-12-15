@@ -1207,6 +1207,9 @@ export type MarketplacePlanResult =
       key: string
       action: "install" | "update"
       trust_warning: boolean
+      requires_confirmation?: boolean
+      setup?: Array<string>
+      fingerprint?: string
       conflicts: Array<MarketplaceConflict>
       permissions: Array<string>
       summary: string
@@ -1468,6 +1471,9 @@ export type MarketplacePlanResult1 =
       key: string
       action: "install" | "update"
       trust_warning: boolean
+      requires_confirmation?: boolean
+      setup?: Array<string>
+      fingerprint?: string
       conflicts: Array<MarketplaceConflict1>
       permissions: Array<string>
       summary: string
@@ -2903,6 +2909,7 @@ export type MarketplaceListing = {
   item: MarketplaceItem
   status?: "available" | "installed" | "update"
   orphaned?: boolean
+  installed_components?: { skills: Array<{ id: string; name: string; description?: string }>; mcp: Array<string> }
   catalog_url?: string
   catalog_digest?: string
 }
@@ -6354,7 +6361,7 @@ export type ExperimentalMarketplaceOperationsCreateInput = {
     | { readonly kind: "source-remove"; readonly id: string }
     | { readonly kind: "source-toggle"; readonly id: string; readonly enabled: boolean }
     | { readonly kind: "refresh" }
-    | { readonly kind: "prepare-install"; readonly key: string }
+    | { readonly kind: "prepare-install"; readonly key: string; readonly apply_if_ready?: boolean }
     | {
         readonly kind: "install"
         readonly key: string
@@ -6413,12 +6420,13 @@ export type ExperimentalMarketplacePlanInput = {
   readonly key: string
 }
 
-export type ExperimentalMarketplacePlanOutput = MarketplacePlanResult
+export type ExperimentalMarketplacePlanOutput = MarketplacePlanResult1
 
 export type ExperimentalMarketplaceInstallInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly key: string
   readonly expected_revision: number
+  readonly expected_fingerprint?: string | undefined
   readonly force?: boolean | undefined
   readonly accept_untrusted?: boolean | undefined
 }

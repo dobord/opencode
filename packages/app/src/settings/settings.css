@@ -838,6 +838,26 @@
   border-bottom: none;
 }
 
+[data-component="settings-row"].marketplace-operation {
+  flex-flow: column nowrap;
+  align-items: stretch;
+  gap: 8px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  line-height: var(--line-height-base);
+}
+
+.marketplace-operation > :is(bdi, button) {
+  align-self: flex-start;
+}
+
+.marketplace-operations-popover {
+  border: 0.5px solid var(--v2-border-border-muted);
+  border-radius: 8px;
+  background-color: var(--v2-background-bg-base);
+  box-shadow: var(--v2-elevation-floating);
+}
+
 [data-component="settings-row"][data-nested="parent"] {
   padding-block-end: 16px;
   border-bottom: none;
@@ -2197,7 +2217,8 @@
 }
 
 .settings-extensions-tabs[data-component="tabs-v2"][data-variant="pill"] > [data-slot="tabs-v2-list"] {
-  width: min(280px, 100%);
+  flex-wrap: wrap;
+  height: auto;
 }
 
 .settings-subtabs[data-component="tabs-v2"][data-variant="pill"] > [data-slot="tabs-v2-list"] {

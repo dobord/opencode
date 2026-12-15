@@ -15,9 +15,22 @@ export function OperationStatus(props: { operation: Accessor<Operation> }) {
   const label = () => {
     const operation = props.operation()
 
+    if (operation.status === "succeeded" && operation.result.plan?.ok)
+      return language.t("marketplace.operations.reviewRequired")
+
     return operation.status === "running"
       ? language.t(`marketplace.operations.phase.${operation.phase}`)
       : language.t(`marketplace.operations.status.${operation.status}`)
+  }
+
+  const kind = () => {
+    const operation = props.operation()
+
+    return operation.kind === "prepare-install" &&
+      operation.status === "succeeded" &&
+      operation.result.changed !== undefined
+      ? "install"
+      : operation.kind
   }
 
   return (
@@ -26,7 +39,7 @@ export function OperationStatus(props: { operation: Accessor<Operation> }) {
         <Loader />
       </Show>
       <span>
-        {language.t(`marketplace.operations.kind.${props.operation().kind}`)} · {label()}
+        {language.t(`marketplace.operations.kind.${kind()}`)} · {label()}
       </span>
       <Show when={progress()}>
         {(value) => (
