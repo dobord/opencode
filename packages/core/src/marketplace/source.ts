@@ -22,6 +22,7 @@ export function marketplaceGitReference(value: string) {
   const reference = Repository.parse(value)
   if (!reference || !Repository.isRemote(reference)) return
   if (reference.protocol === "ssh:" || SCP_GIT.test(value.trim())) return reference
+  if (reference.protocol === "https:" && value.trim().endsWith(".git")) return reference
 }
 
 function expandHome(value: string) {

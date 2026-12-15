@@ -68,6 +68,7 @@ export const MarketplaceHandler = HttpApiBuilder.group(Api, "server.experimental
         service.install({
           key: ctx.payload.key,
           expectedRevision: ctx.payload.expected_revision,
+          expectedFingerprint: ctx.payload.expected_fingerprint,
           force: ctx.payload.force,
           acceptUntrusted: ctx.payload.accept_untrusted,
         }),

@@ -1,18 +1,86 @@
 import path from "node:path"
+import { pathToFileURL } from "node:url"
+import { Database } from "bun:sqlite"
 import { expect } from "bun:test"
 import { Effect, Schema } from "effect"
+import { HttpServer } from "effect/http"
 import { Config } from "@opencode/schema/config"
 import { Marketplace } from "@opencode/schema/marketplace"
 import { MarketplaceOperation } from "@opencode/schema/marketplace-operation"
 import { OpenCode, waitForMarketplaceOperation } from "@opencode/client/promise"
 import { Plugin } from "@opencode/schema/plugin"
 import { ensurePluginRuntime } from "@opencode/plugin/runtime"
+import { withEnv } from "../../core/test/fixture/env"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { startServer } from "./fixture/server"
 import { eventually } from "../../core/test/lib/eventually"
+import { ServerProcess } from "../src/process"
 
 ensurePluginRuntime()
+
+it.live(
+  "opens a Marketplace snapshot without invoking Git for a missing checkout",
+  () =>
+    Effect.gen(function* () {
+      const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("marketplace-cached-git-")))
+      const global = path.join(tmp.path, "global")
+      const database = path.join(tmp.path, "marketplace.db")
+      const trace = path.join(tmp.path, "git-trace")
+      const remote = "https://marketplace.test/catalog.git"
+      yield* Effect.promise(() =>
+        Bun.write(
+          path.join(global, "opencode.json"),
+          JSON.stringify({ experimental: { marketplace_operations: true } }),
+        ),
+      )
+      yield* withEnv({ GIT_TRACE: trace, GIT_ALLOW_PROTOCOL: "file" }, () =>
+        Effect.gen(function* () {
+          const server = yield* ServerProcess.start<never, never>({
+            hostname: "127.0.0.1",
+            port: 0,
+            password: "secret",
+            database: { path: database },
+            config: { directory: global },
+            fs: { filewatcher: false },
+            models: { fetch: false },
+          })
+          yield* Effect.sync(() => {
+            using db = new Database(database)
+            db.run(
+              "INSERT INTO marketplace_source (id, data, position, time_created, time_updated) VALUES (?, ?, 0, 0, 0)",
+              [
+                "git-catalog",
+                JSON.stringify({
+                  id: "git-catalog",
+                  name: "Missing checkout",
+                  reference: remote,
+                  url: pathToFileURL(path.join(tmp.path, "missing") + path.sep).href,
+                }),
+              ],
+            )
+          })
+          const client = OpenCode.make({
+            baseUrl: HttpServer.formatAddress(server.address),
+            headers: { authorization: `Basic ${btoa("opencode:secret")}` },
+          })
+          const snapshot = yield* Effect.promise(() =>
+            client.experimental.marketplace.snapshot({ location: { directory: tmp.path } }),
+          )
+          expect(snapshot.state.sources?.[0]?.id).toBe("git-catalog")
+          expect(
+            yield* Effect.promise(() =>
+              Bun.file(trace)
+                .text()
+                .catch(() => ""),
+            ),
+          ).not.toContain(remote)
+        }),
+      )
+    }),
+  // Boots a real server with a persisted source and requests a snapshot.
+  { timeout: 15_000 },
+)
 
 it.live(
   "executes durable Marketplace operations and binds install consent to the prepared plan",
@@ -56,6 +124,7 @@ it.live(
                 icon: { "src-light": images.url.href, "src-dark": images.url.href },
                 kind: "bundle",
                 version: "1.0.0",
+                setup: ["Review local command configuration."],
                 install: { commands: { background_command: { template: "Hello" } } },
               },
               {
@@ -119,9 +188,12 @@ it.live(
       const view = Schema.decodeUnknownSync(Marketplace.View)(yield* request(root))
       const key = view.listings.find((listing) => listing.item.id === "commands")?.key
       if (!key) throw new Error("Catalog listing missing")
-      const prepared = yield* complete((yield* submit("plan", { kind: "prepare-install", key })).id)
+      const prepared = yield* complete(
+        (yield* submit("plan", { kind: "prepare-install", key, apply_if_ready: true })).id,
+      )
       if (prepared.status !== "succeeded" || !prepared.result.fingerprint)
         throw new Error("Prepared installation fingerprint missing")
+      expect(prepared.result.plan).toMatchObject({ ok: true, requires_confirmation: true })
       const rejected = yield* complete(
         (yield* submit("stale", { kind: "install", key, expected_fingerprint: "stale", accept_untrusted: true })).id,
       )
@@ -218,6 +290,20 @@ it.live(
       expect(updated.state.installed?.[secondKey]?.plan).toMatchObject({
         commands: { retained_command: { template: "Keep me" } },
       })
+      const id = snapshot.listings.find((listing) => listing.item.id === "commands")?.source.id
+      if (!id) throw new Error("Missing catalog source")
+      expect(
+        (yield* complete((yield* submit("disable-source", { kind: "source-toggle", id, enabled: false })).id)).status,
+      ).toBe("succeeded")
+      expect((yield* complete((yield* submit("refresh-disabled", { kind: "refresh" })).id)).status).toBe("succeeded")
+      const disabled = Schema.decodeUnknownSync(Marketplace.View)(yield* request(`${root}/snapshot`))
+      expect(disabled.source_status?.find((status) => status.id === id)?.status).toBe("disabled")
+      expect(
+        (yield* complete((yield* submit("enable-source", { kind: "source-toggle", id, enabled: true })).id)).status,
+      ).toBe("succeeded")
+      const reenabled = Schema.decodeUnknownSync(Marketplace.View)(yield* request(`${root}/snapshot`))
+      expect(reenabled.state.sources?.find((source) => source.id === id)?.enabled).toBe(true)
+      expect(reenabled.source_status?.find((status) => status.id === id)?.status).toBe("ready")
       const invalid = yield* complete(
         (yield* submit("invalid-source", { kind: "source-add", url: "../missing.json" })).id,
       )
@@ -226,7 +312,65 @@ it.live(
       expect(failedSource.state.sources).toHaveLength(2)
       expect(failedSource.source_status?.some((status) => status.status === "failed")).toBe(true)
     }),
-  // Boots a real server and Location, then runs seven durable operations and their configuration reloads.
+  // Boots a real server and Location and checks durable writes across configuration reloads.
+  { timeout: 15_000 },
+)
+
+it.live(
+  "installs a manifest-free skill repository without a confirmation and toggles its skill",
+  () =>
+    Effect.gen(function* () {
+      const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("marketplace-skills-")))
+      const global = path.join(tmp.path, "global")
+      const directory = path.join(tmp.path, "project")
+      const skills = path.join(tmp.path, "skills-only", "skills", "architecture")
+      yield* Effect.promise(async () => {
+        await Bun.write(path.join(directory, ".keep"), "")
+        await Bun.write(
+          path.join(global, "opencode.json"),
+          JSON.stringify({ experimental: { marketplace_operations: true } }),
+        )
+        await Bun.write(
+          path.join(skills, "SKILL.md"),
+          "---\nname: architecture\ndescription: Plan systems\n---\nDesign notes.\n",
+        )
+        await Bun.write(path.join(skills, "references", "design.md"), "# Design reference\n")
+      })
+      const server = yield* startServer(global)
+      const client = OpenCode.make({ baseUrl: server.base, headers: server.headers })
+      const marketplace = client.experimental.marketplace
+      const location = { directory }
+      const execute = (request_id: string, command: MarketplaceOperation.Command) =>
+        Effect.tryPromise(async (signal) => {
+          const operation = await marketplace.operations.create({ location, request_id, command }, { signal })
+          return waitForMarketplaceOperation(client, operation.id, location, undefined, signal)
+        })
+      const addedSkills = yield* execute("skills-only", { kind: "source-add", url: "../skills-only" })
+      expect(addedSkills.status).toBe("succeeded")
+      const catalogView = yield* Effect.promise(() => marketplace.snapshot({ location }))
+      const skill = catalogView.listings.find((listing) => listing.item.id === "architecture")
+      if (!skill) throw new Error("Missing skill from manifest-free repository")
+      expect(skill.item.install.skills?.items?.[0]?.files?.["references/design.md"]).toEndWith("/references/design.md")
+      const automatic = yield* execute("direct", { kind: "prepare-install", key: skill.key, apply_if_ready: true })
+      expect(automatic).toMatchObject({ status: "succeeded", result: { changed: true } })
+      if (automatic.status !== "succeeded") throw new Error("Skill installation failed")
+      expect(automatic.result.plan).toBeUndefined()
+      const installedView = yield* Effect.promise(() => marketplace.snapshot({ location }))
+      expect(installedView.listings.find((listing) => listing.key === skill.key)?.installed_components?.skills).toEqual(
+        [{ id: "architecture", name: "architecture", description: "Plan systems" }],
+      )
+      const toggled = yield* execute("skill-off", {
+        kind: "toggle",
+        key: skill.key,
+        component: "skill",
+        id: "architecture",
+        enabled: false,
+      })
+      expect(toggled.status).toBe("succeeded")
+      const disabled = yield* Effect.promise(() => marketplace.snapshot({ location }))
+      expect(disabled.state.installed?.[skill.key]?.disabled_skills).toEqual(["architecture"])
+    }),
+  // Starts a real Server and waits for install and toggle commits.
   { timeout: 15_000 },
 )
 
@@ -309,6 +453,12 @@ it.live(
       expect(preview.ok && preview.conflicts.some((conflict) => conflict.path === "command.marketplace_command")).toBe(
         true,
       )
+      expect(preview).toMatchObject({
+        ok: true,
+        requires_confirmation: true,
+        setup: [expect.stringContaining("marketplace_docs")],
+        fingerprint: expect.any(String),
+      })
       const blocked = Schema.decodeUnknownSync(Marketplace.MutationResult)(
         yield* request(`${root}/install`, "POST", {
           expected_revision: added.view.state.revision,

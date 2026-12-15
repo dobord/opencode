@@ -120,6 +120,18 @@ export const Listing = Schema.Struct({
   item: Item,
   status: optional(Schema.Literals(["available", "installed", "update"])),
   orphaned: optional(Schema.Boolean),
+  installed_components: optional(
+    Schema.Struct({
+      skills: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          name: Schema.String,
+          description: optional(Schema.String),
+        }),
+      ),
+      mcp: Schema.Array(Schema.String),
+    }),
+  ),
   catalog_url: optional(Schema.String),
   catalog_digest: optional(Schema.String),
 }).annotate({ identifier: "MarketplaceListing" })
@@ -168,6 +180,9 @@ export const PlanResult = Schema.Union([
     key: Schema.String,
     action: Schema.Literals(["install", "update"]),
     trust_warning: Schema.Boolean,
+    requires_confirmation: optional(Schema.Boolean),
+    setup: optional(Schema.Array(Schema.String)),
+    fingerprint: optional(Schema.String),
     conflicts: Schema.Array(Conflict),
     permissions: Schema.Array(Schema.String),
     summary: Schema.String,
@@ -182,6 +197,7 @@ export const PlanResult = Schema.Union([
 export const InstallInput = Schema.Struct({
   key: Schema.String,
   expected_revision: NonNegativeInt,
+  expected_fingerprint: optional(Schema.String),
   force: optional(Schema.Boolean),
   accept_untrusted: optional(Schema.Boolean),
 }).annotate({ identifier: "MarketplaceInstallInput" })

@@ -3468,6 +3468,7 @@ export type ExperimentalMarketplaceInstallInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly key: string
   readonly expected_revision: number
+  readonly expected_fingerprint?: string | undefined
   readonly force?: boolean | undefined
   readonly accept_untrusted?: boolean | undefined
 }

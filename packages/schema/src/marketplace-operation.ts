@@ -47,7 +47,7 @@ export const Command = Schema.Union([
   Schema.Struct({ kind: Schema.tag("source-remove"), id: Schema.String }),
   Schema.Struct({ kind: Schema.tag("source-toggle"), id: Schema.String, enabled: Schema.Boolean }),
   Schema.Struct({ kind: Schema.tag("refresh") }),
-  Schema.Struct({ kind: Schema.tag("prepare-install"), key: Schema.String }),
+  Schema.Struct({ kind: Schema.tag("prepare-install"), key: Schema.String, apply_if_ready: optional(Schema.Boolean) }),
   Schema.Struct({
     kind: Schema.tag("install"),
     key: Schema.String,

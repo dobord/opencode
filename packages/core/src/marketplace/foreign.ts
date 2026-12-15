@@ -1,6 +1,7 @@
 import fs from "fs/promises"
 import path from "path"
 import { fileURLToPath, pathToFileURL } from "url"
+import { createHash } from "node:crypto"
 import { ConfigMarkdown } from "../config/markdown.js"
 import type {
   MarketplaceCatalog,
@@ -18,6 +19,46 @@ export type ForeignMarketplacePlugin = {
 type PluginLocation =
   | { kind: "github"; repo: string; ref: string; path: string }
   | { kind: "local"; root: string; path: string }
+
+export async function discoverLocalSkillCatalog(root: string, name: string, maximum: number) {
+  const { files, raw } = await localListing({ kind: "local", root, path: "" })
+  const entries = files.filter((file) => file === "SKILL.md" || /^skills\/.+\/SKILL\.md$/.test(file))
+  if (!entries.length) return
+  if (entries.length > maximum) throw new Error(`Marketplace catalog contains too many skills; maximum is ${maximum}`)
+  const items = await Promise.all(
+    entries.map(async (file): Promise<MarketplaceCatalogItem> => {
+      const markdown = await fs.readFile(fileURLToPath(raw(file)), "utf8")
+      const data = ConfigMarkdown.parse(markdown).data
+      const directory = path.posix.dirname(file)
+      const id = identifier(requiredText(data.name, `${file} name`))
+      const description = requiredText(data.description, `${file} description`)
+      const assets = directory === "." ? ["SKILL.md"] : files.filter((asset) => asset.startsWith(directory + "/"))
+      return {
+        id,
+        name: id,
+        kind: "skill",
+        description,
+        version: createHash("sha256").update(markdown).update(JSON.stringify(assets)).digest("hex").slice(0, 12),
+        install: {
+          skills: {
+            items: [
+              {
+                id,
+                name: id,
+                description,
+                url: raw(file),
+                files: Object.fromEntries(assets.map((asset) => [path.posix.relative(directory, asset), raw(asset)])),
+              },
+            ],
+          },
+        },
+      }
+    }),
+  )
+  if (new Set(items.map((item) => item.id)).size !== items.length)
+    throw new Error("Duplicate skill names in the Marketplace source")
+  return { schema: "opencode.marketplace/v1", id: "skills", name, items } satisfies MarketplaceCatalog
+}
 
 /** Group pinned assets for one sparse Git transfer per repository commit. */
 export function foreignSkillRepositories(plan: MarketplaceInstallPlan) {
@@ -191,8 +232,7 @@ export async function resolveForeignMarketplacePlan(
   }
   // Resolve moving refs once. Every manifest and asset below uses this commit,
   // including bundles whose catalog explicitly pins a SHA.
-  const listing =
-    location.kind === "github" ? await githubListing(location, json) : await localListing(location)
+  const listing = location.kind === "github" ? await githubListing(location, json) : await localListing(location)
   const files = listing.files
   const raw = listing.raw
   const resolve = (file: string) => repositoryPath(location.path, file)
@@ -321,7 +361,9 @@ export async function resolveForeignMarketplacePlan(
           continue
         }
         if (location.kind !== "local") {
-          if (command.some((part) => part.startsWith("./") || part.startsWith("../") || files.includes(resolve(part)))) {
+          if (
+            command.some((part) => part.startsWith("./") || part.startsWith("../") || files.includes(resolve(part)))
+          ) {
             warnings.push(`Not imported: MCP ${name} requires host-specific paths or environment substitution`)
             continue
           }

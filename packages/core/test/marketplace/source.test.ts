@@ -6,18 +6,23 @@ import { describe, expect, test } from "bun:test"
 import { marketplaceGitReference, resolveMarketplaceSourceReference } from "../../src/marketplace/source.js"
 
 describe("marketplace local source references", () => {
-  test("recognizes SSH git repositories with explicit ports", () => {
-    expect(marketplaceGitReference("ssh://git@git.indeed-id.hq:2222/ai/agent-marketplace.git")).toMatchObject({
-      host: "git.indeed-id.hq:2222",
+  test("recognizes SSH and HTTPS git repositories without treating catalog URLs as git", () => {
+    expect(marketplaceGitReference("ssh://git@git.example.test:2222/ai/agent-marketplace.git")).toMatchObject({
+      host: "git.example.test:2222",
       path: "ai/agent-marketplace",
       repo: "agent-marketplace",
       protocol: "ssh:",
     })
-    expect(marketplaceGitReference("git@git.indeed-id.hq:ai/agent-marketplace.git")).toMatchObject({
-      host: "git.indeed-id.hq",
+    expect(marketplaceGitReference("git@git.example.test:ai/agent-marketplace.git")).toMatchObject({
+      host: "git.example.test",
       path: "ai/agent-marketplace",
     })
-    expect(marketplaceGitReference("https://git.indeed-id.hq/ai/agent-marketplace.git")).toBeUndefined()
+    expect(marketplaceGitReference("https://git.example.test/ai/agent-marketplace.git")).toMatchObject({
+      host: "git.example.test",
+      path: "ai/agent-marketplace",
+      protocol: "https:",
+    })
+    expect(marketplaceGitReference("https://git.example.test/ai/agent-marketplace/marketplace.json")).toBeUndefined()
   })
 
   test("normalizes files, directories, relative paths, and file URLs", async () => {
