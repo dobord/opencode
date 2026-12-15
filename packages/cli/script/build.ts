@@ -30,6 +30,9 @@ await rm(outdir, { recursive: true, force: true })
 
 const singleFlag = process.argv.includes("--single")
 const baselineFlag = process.argv.includes("--baseline")
+const marketplaceBuild = process.argv.includes("--marketplace")
+if (marketplaceBuild && Script.channel !== "marketplace")
+  throw new Error("--marketplace requires OPENCODE_CHANNEL=marketplace")
 const requestedTarget = process.env.OPENCODE_TARGET
 const skipInstall = process.argv.includes("--skip-install")
 const skipWebUi = process.argv.includes("--skip-web-ui")
@@ -244,7 +247,8 @@ export default { path: file, sha256: ${JSON.stringify(ripgrep.sha256)} }`
     },
     define: {
       OPENCODE_VERSION: `'${Script.version}'`,
-      OPENCODE_CLI_NAME: "'opencode'",
+      OPENCODE_CLI_NAME: marketplaceBuild ? "'opencode-marketplace'" : "'opencode'",
+      ...(marketplaceBuild ? { OPENCODE_GLOBAL_NAMESPACE: "'opencode-marketplace'" } : {}),
       OPENCODE_CHANNEL: `'${Script.channel}'`,
       OPENCODE_ARTIFACT: `'cli'`,
       ...(highlights ? { OPENCODE_RELEASE_HIGHLIGHTS: JSON.stringify(highlights) } : {}),

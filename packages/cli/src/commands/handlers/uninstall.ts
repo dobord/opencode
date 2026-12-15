@@ -14,6 +14,8 @@ import { errorMessage } from "../../util/error"
 export default Runtime.handler(
   Commands.commands.uninstall,
   Effect.fn("cli.uninstall")(function* (input) {
+    if (Global.namespace !== "opencode")
+      return yield* Effect.fail(new Error("Run opencode-marketplace service stop, then remove the Marketplace binary."))
     intro("Uninstall OpenCode")
     const fs = yield* FileSystem.FileSystem
     const global = yield* Global.Service
