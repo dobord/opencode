@@ -9,8 +9,9 @@ import { roots } from "#global-roots"
 import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 
-const app = "opencode"
-const { data, cache, config, state, tmp } = roots(app)
+declare const OPENCODE_GLOBAL_NAMESPACE: string | undefined
+export const namespace = typeof OPENCODE_GLOBAL_NAMESPACE === "string" ? OPENCODE_GLOBAL_NAMESPACE : "opencode"
+const { data, cache, config, state, tmp } = roots(namespace)
 
 const paths = {
   get home() {
