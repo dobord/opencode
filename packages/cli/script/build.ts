@@ -30,11 +30,15 @@ await rm(outdir, { recursive: true, force: true })
 
 const singleFlag = process.argv.includes("--single")
 const baselineFlag = process.argv.includes("--baseline")
+const marketplaceBuild = process.argv.includes("--marketplace")
+if (marketplaceBuild && Script.channel !== "marketplace")
+  throw new Error("--marketplace requires OPENCODE_CHANNEL=marketplace")
 const requestedTarget = process.env.OPENCODE_TARGET
 const skipInstall = process.argv.includes("--skip-install")
 const skipWebUi = process.argv.includes("--skip-web-ui")
 // For builds without network access that put their own rg on PATH, such as Nix.
 const skipRipgrep = process.argv.includes("--skip-ripgrep")
+const reuseWebUi = process.argv.includes("--reuse-web-ui")
 const solidPlugin = createSolidTransformPlugin()
 const highlights = Script.preview ? undefined : embed(process.env.OPENCODE_RELEASE_NOTES)
 const releaseAssets = new Map<string, Promise<Map<string, string>>>()
@@ -76,7 +80,10 @@ if (!targets.length) throw new Error(`Unknown build target: ${requestedTarget}`)
 if (!skipInstall)
   await $`bun install --os="*" --cpu="*" --libc="*" @opentui/core@${pkg.dependencies["@opentui/core"]} @opencode/pty@${pkg.dependencies["@opencode/pty"]}`
 const appArchive = path.join(dir, ".cache", "bun-app-archive.bin")
-await Bun.write(appArchive, await buildAppArchive(Script.channel, Script.version, { skipBuild: skipWebUi }))
+if (reuseWebUi && !(await Bun.file(appArchive).exists()))
+  throw new Error("--reuse-web-ui requires an existing .cache/bun-app-archive.bin from a completed Web UI build")
+if (!reuseWebUi)
+  await Bun.write(appArchive, await buildAppArchive(Script.channel, Script.version, { skipBuild: skipWebUi }))
 const appAssetsPlugin: BunPlugin = {
   name: "opencode-app-assets",
   setup(build) {
@@ -240,7 +247,8 @@ export default { path: file, sha256: ${JSON.stringify(ripgrep.sha256)} }`
     },
     define: {
       OPENCODE_VERSION: `'${Script.version}'`,
-      OPENCODE_CLI_NAME: "'opencode'",
+      OPENCODE_CLI_NAME: marketplaceBuild ? "'opencode-marketplace'" : "'opencode'",
+      ...(marketplaceBuild ? { OPENCODE_GLOBAL_NAMESPACE: "'opencode-marketplace'" } : {}),
       OPENCODE_CHANNEL: `'${Script.channel}'`,
       OPENCODE_ARTIFACT: `'cli'`,
       ...(highlights ? { OPENCODE_RELEASE_HIGHLIGHTS: JSON.stringify(highlights) } : {}),

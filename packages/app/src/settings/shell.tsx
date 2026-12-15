@@ -404,6 +404,12 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
   const surface = useSettingsSurface()
   const activeDirectory = useSettingsDirectory(() => props.server)
 
+  const projectSubtab = () => {
+    const subtab = surface.view().subtab
+
+    return subtab === "marketplace" ? undefined : subtab
+  }
+
   const prefetchWorkspaces = useWorkspacesPrefetch(
     () => props.server,
     () => props.project.id,
@@ -440,7 +446,7 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
             <SettingsWorkspaces projectID={props.project.id} activeDirectory={activeDirectory()} />
           </SettingsPanel>
           <SettingsPanel value="extensions">
-            <ProjectSettingsExtensions subtab={surface.view().subtab} onSubtab={(value) => surface.subtab(value)} />
+            <ProjectSettingsExtensions subtab={projectSubtab()} onSubtab={(value) => surface.subtab(value)} />
           </SettingsPanel>
         </SettingsNavigation>
       </LocationProvider>

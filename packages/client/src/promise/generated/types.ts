@@ -370,6 +370,22 @@ export type CommandInfo = { name: string; description?: string }
 
 export type RpcOutput = { output?: any }
 
+export type MarketplaceOperationID = string
+
+export type MarketplaceOperationFailure = {
+  code: "invalid-request" | "conflict" | "trust" | "download" | "not-found" | "internal"
+  message: string
+  retryable: boolean
+}
+
+export type MarketplaceOperationProgress = {
+  completed: number
+  total?: number
+  unit: "bytes" | "objects" | "files" | "packages"
+}
+
+export type MarketplaceConflict = { path: string; current: any; incoming: any }
+
 export type PermissionReply = "once" | "always" | "reject"
 
 export type PtyID = string
@@ -513,6 +529,119 @@ export type ConfigModelReasoning =
 export type ConfigIdentityToken = "access" | "id"
 
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
+
+export type MarketplaceSourceStatus = {
+  id: string
+  status: "checking" | "ready" | "failed" | "disabled"
+  message?: string
+}
+
+export type MarketplaceSource = {
+  id: string
+  name: string
+  url: string
+  reference?: string
+  enabled?: boolean
+  trust?: "official" | "verified" | "community" | "private"
+  headers?: { [x: string]: string }
+}
+
+export type MarketplaceInstalled = {
+  source: string
+  source_url?: string
+  source_trust?: "official" | "verified" | "community" | "private"
+  catalog: string
+  catalog_name?: string
+  item: string
+  name: string
+  kind: "plugin" | "skill" | "agent" | "command" | "mcp" | "bundle"
+  version: string
+  publisher?: string
+  fingerprint: string
+  installed_at: string
+  updated_at: string
+  snapshot: JsonValue
+  plan: JsonValue
+  materialized_plan: JsonValue
+  active_plan: JsonValue
+  receipt: JsonValue
+  enabled?: boolean
+  disabled_skills?: Array<string>
+  disabled_mcp?: Array<string>
+  catalog_digest?: string
+  manifest_digest?: string
+  materialized_digest?: string
+  artifact_digests?: Array<string>
+}
+
+export type MarketplaceItem = {
+  id: string
+  name: string
+  description: string
+  kind: "plugin" | "skill" | "agent" | "command" | "mcp" | "bundle"
+  version: string
+  publisher?: { name: string; url?: string }
+  homepage?: string
+  repository?: string
+  license?: string
+  tags?: Array<string>
+  featured?: boolean
+  icon?: { "src-light": string; "src-dark"?: string }
+  brand_color?: string
+  permissions?: Array<string>
+  setup?: Array<string>
+  requires_restart?: boolean
+  install: {
+    foreign?: { format: "claude" | "copilot" | "codex"; catalog_url: string; entry: { [x: string]: JsonValue } }
+    plugins?: Array<string | [string, { [x: string]: JsonValue }]>
+    skills?: {
+      paths?: Array<string>
+      urls?: Array<string>
+      items?: Array<{
+        id: string
+        name: string
+        description?: string
+        path?: string
+        url?: string
+        enabled?: boolean
+        files?: { [x: string]: string }
+      }>
+    }
+    agents?: { [x: string]: { [x: string]: JsonValue } }
+    commands?: { [x: string]: { [x: string]: JsonValue } }
+    mcp?: { [x: string]: { [x: string]: JsonValue } }
+    instructions?: Array<string>
+  }
+}
+
+export type MarketplaceCacheSummary = {
+  root: string
+  objects: number
+  total_bytes: number
+  fetch_entries: number
+  materializations: number
+}
+
+export type MarketplaceConflict1 = { path: string; current: JsonValue; incoming: JsonValue }
+
+export type MarketplaceProfile = {
+  schema: "opencode.marketplace.profile/v1"
+  name: string
+  description?: string
+  generated_at: string
+  sources: Array<{ id: string; name: string; url: string; trust?: "official" | "verified" | "community" | "private" }>
+  packages: Array<{
+    key: string
+    source: string
+    catalog: string
+    item: string
+    name: string
+    kind: string
+    version: string
+    enabled: boolean
+    components: { skills: { [x: string]: boolean }; mcp: { [x: string]: boolean } }
+  }>
+}
 
 export type LocationPublicRef = { directory: AbsolutePath }
 
@@ -1068,6 +1197,25 @@ export type PermissionSavedInfo = {
   time: { created: number; updated: number }
 }
 
+export type MarketplaceOperationPackageResult =
+  | { key: string; status: "succeeded"; revision: number }
+  | { key: string; status: "failed"; error: MarketplaceOperationFailure }
+
+export type MarketplacePlanResult =
+  | {
+      ok: true
+      key: string
+      action: "install" | "update"
+      trust_warning: boolean
+      requires_confirmation?: boolean
+      setup?: Array<string>
+      fingerprint?: string
+      conflicts: Array<MarketplaceConflict>
+      permissions: Array<string>
+      summary: string
+    }
+  | { ok: false; reason: "not_found" | "materialization"; message: string }
+
 export type Pty = {
   id: PtyID
   title: string
@@ -1300,6 +1448,37 @@ export type ConfigModelCapabilities = {
   temperature?: boolean
   reasoning?: ConfigModelReasoning
 }
+
+export type MarketplaceLoadError = { source: MarketplaceSource; message: string }
+
+export type MarketplaceState = {
+  revision?: number
+  sources?: Array<MarketplaceSource>
+  installed?: { [x: string]: MarketplaceInstalled }
+}
+
+export type MarketplaceCatalog = {
+  schema: "opencode.marketplace/v1"
+  id: string
+  name: string
+  description?: string
+  items: Array<MarketplaceItem>
+}
+
+export type MarketplacePlanResult1 =
+  | {
+      ok: true
+      key: string
+      action: "install" | "update"
+      trust_warning: boolean
+      requires_confirmation?: boolean
+      setup?: Array<string>
+      fingerprint?: string
+      conflicts: Array<MarketplaceConflict1>
+      permissions: Array<string>
+      summary: string
+    }
+  | { ok: false; reason: "not_found" | "materialization"; message: string }
 
 export type SessionMessageLocationSwitched = {
   id: SessionMessageID
@@ -2606,6 +2785,14 @@ export type CredentialValue = CredentialOAuth | CredentialKey | CredentialExtern
 
 export type ConnectionInfo = ConnectionCredentialInfo | ConnectionEnvInfo
 
+export type MarketplaceOperationResult = {
+  revision?: number
+  changed?: boolean
+  connect_mcp?: Array<string>
+  plan?: MarketplacePlanResult
+  fingerprint?: string
+}
+
 export type PtyCreated = {
   id: EventID
   created: number
@@ -2713,6 +2900,26 @@ export type PushDevice = {
   paused: boolean
   sessions: { [x: string]: PushBell }
   time: { created: number; updated: number }
+}
+
+export type MarketplaceListing = {
+  key: string
+  source: MarketplaceSource
+  catalog: MarketplaceCatalog
+  item: MarketplaceItem
+  status?: "available" | "installed" | "update"
+  orphaned?: boolean
+  installed_components?: { skills: Array<{ id: string; name: string; description?: string }>; mcp: Array<string> }
+  catalog_url?: string
+  catalog_digest?: string
+}
+
+export type MarketplaceOperationResult1 = {
+  revision?: number
+  changed?: boolean
+  connect_mcp?: Array<string>
+  plan?: MarketplacePlanResult1
+  fingerprint?: string
 }
 
 export type SessionInboxMove = {
@@ -3056,6 +3263,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          marketplace_operations?: boolean
           todo?: boolean
           media_blob?: boolean
           artifacts?: boolean
@@ -3204,6 +3412,194 @@ export type CredentialEntry = {
   value: CredentialValue
 }
 
+export type MarketplaceOperationInfo =
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      status: "queued"
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at: number
+      phase:
+        | "starting"
+        | "checking-source"
+        | "resolving"
+        | "checking-conflicts"
+        | "downloading"
+        | "materializing"
+        | "applying"
+        | "refreshing-config"
+      progress?: MarketplaceOperationProgress
+      status: "running"
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at: number
+      phase:
+        | "starting"
+        | "checking-source"
+        | "resolving"
+        | "checking-conflicts"
+        | "downloading"
+        | "materializing"
+        | "applying"
+        | "refreshing-config"
+      progress?: MarketplaceOperationProgress
+      status: "cancelling"
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at?: number
+      finished_at: number
+      status: "succeeded"
+      result: MarketplaceOperationResult
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at?: number
+      finished_at: number
+      status: "failed"
+      error: MarketplaceOperationFailure
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at?: number
+      finished_at: number
+      status: "cancelled"
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at?: number
+      finished_at: number
+      status: "interrupted"
+    }
+
 export type ExperimentalJobUpdated = {
   id: EventID
   created: number
@@ -3218,6 +3614,202 @@ export type FormFields1 = [FormField1, ...Array<FormField1>]
 export type SpacePage = SpaceSnapshot | SpaceDelta
 
 export type PushInfo = { settings: PushSettings; devices: Array<PushDevice>; sessions: { [x: string]: PushBell } }
+
+export type MarketplaceView = {
+  source_status?: Array<MarketplaceSourceStatus>
+  state: MarketplaceState
+  listings: Array<MarketplaceListing>
+  errors: Array<MarketplaceLoadError>
+  cache: MarketplaceCacheSummary
+}
+
+export type MarketplaceOperationInfo1 =
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      status: "queued"
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at: number
+      phase:
+        | "starting"
+        | "checking-source"
+        | "resolving"
+        | "checking-conflicts"
+        | "downloading"
+        | "materializing"
+        | "applying"
+        | "refreshing-config"
+      progress?: MarketplaceOperationProgress
+      status: "running"
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at: number
+      phase:
+        | "starting"
+        | "checking-source"
+        | "resolving"
+        | "checking-conflicts"
+        | "downloading"
+        | "materializing"
+        | "applying"
+        | "refreshing-config"
+      progress?: MarketplaceOperationProgress
+      status: "cancelling"
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at?: number
+      finished_at: number
+      status: "succeeded"
+      result: MarketplaceOperationResult1
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at?: number
+      finished_at: number
+      status: "failed"
+      error: MarketplaceOperationFailure
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at?: number
+      finished_at: number
+      status: "cancelled"
+    }
+  | {
+      id: MarketplaceOperationID
+      kind:
+        | "source-add"
+        | "source-remove"
+        | "source-toggle"
+        | "refresh"
+        | "prepare-install"
+        | "install"
+        | "uninstall"
+        | "update-all"
+        | "toggle"
+        | "prune"
+      target?: string
+      outcomes?: Array<MarketplaceOperationPackageResult>
+      warnings?: Array<string>
+      location: LocationRef
+      version: number
+      created_at: number
+      updated_at: number
+      started_at?: number
+      finished_at: number
+      status: "interrupted"
+    }
 
 export type AgentInfo = {
   id: AgentID
@@ -3330,7 +3922,26 @@ export type GenerateVideoJob = GenerateVideoRunning | GenerateVideoCompleted | G
 
 export type GenerateDecisionsResponse = { data: GenerateDecisionResult }
 
+export type MarketplaceOperationUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "marketplace.operation.updated"
+  location?: LocationRef
+  data: { operation: MarketplaceOperationInfo }
+}
+
 export type FormInfo1 = { id: FormID; sessionID: string; title: string; metadata?: FormMetadata1; fields: FormFields1 }
+
+export type MarketplaceMutationResult =
+  | { ok: true; changed: boolean; view: MarketplaceView; connect_mcp: Array<string>; preserved: Array<string> }
+  | {
+      ok: false
+      reason: "conflict" | "revision" | "trust" | "not_found" | "materialization"
+      message: string
+      revision?: number
+      conflicts?: Array<MarketplaceConflict1>
+    }
 
 export type SessionMessageInfo =
   | SessionMessageAgentSelected
@@ -3501,6 +4112,7 @@ export type V2Event =
   | SessionRevertStaged
   | SessionRevertCleared
   | SessionRevertCommitted
+  | MarketplaceOperationUpdated
   | FilesystemChanged
   | ReferenceUpdated
   | PermissionAsked
@@ -5110,6 +5722,7 @@ export type EventSubscribeInput = {
         | "session.revert.staged"
         | "session.revert.cleared"
         | "session.revert.committed"
+        | "marketplace.operation.updated"
         | "filesystem.changed"
         | "reference.updated"
         | "permission.asked"
@@ -5727,6 +6340,169 @@ export type ExperimentalConfigUpdateInput = {
 }
 
 export type ExperimentalConfigUpdateOutput = void
+
+export type ExperimentalMarketplaceSnapshotInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMarketplaceSnapshotOutput = MarketplaceView
+
+export type ExperimentalMarketplaceOperationsCreateInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly request_id: string
+  readonly command:
+    | {
+        readonly kind: "source-add"
+        readonly url: string
+        readonly name?: string
+        readonly trust?: "community" | "private"
+        readonly headers?: { readonly [x: string]: string }
+      }
+    | { readonly kind: "source-remove"; readonly id: string }
+    | { readonly kind: "source-toggle"; readonly id: string; readonly enabled: boolean }
+    | { readonly kind: "refresh" }
+    | { readonly kind: "prepare-install"; readonly key: string; readonly apply_if_ready?: boolean }
+    | {
+        readonly kind: "install"
+        readonly key: string
+        readonly expected_fingerprint: string
+        readonly force?: boolean
+        readonly accept_untrusted?: boolean
+      }
+    | { readonly kind: "uninstall"; readonly key: string }
+    | { readonly kind: "update-all"; readonly force?: boolean; readonly accept_untrusted?: boolean }
+    | {
+        readonly kind: "toggle"
+        readonly key: string
+        readonly component: "package" | "skill" | "mcp"
+        readonly id?: string
+        readonly enabled: boolean
+      }
+    | { readonly kind: "prune"; readonly max_age_days?: number }
+}
+
+export type ExperimentalMarketplaceOperationsCreateOutput = MarketplaceOperationInfo1
+
+export type ExperimentalMarketplaceOperationsListInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMarketplaceOperationsListOutput = Array<MarketplaceOperationInfo1>
+
+export type ExperimentalMarketplaceOperationsGetInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMarketplaceOperationsGetOutput = MarketplaceOperationInfo1
+
+export type ExperimentalMarketplaceOperationsCancelInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMarketplaceOperationsCancelOutput = MarketplaceOperationInfo1
+
+export type ExperimentalMarketplaceGetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMarketplaceGetOutput = MarketplaceView
+
+export type ExperimentalMarketplaceRefreshInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMarketplaceRefreshOutput = MarketplaceView
+
+export type ExperimentalMarketplacePlanInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly key: string
+}
+
+export type ExperimentalMarketplacePlanOutput = MarketplacePlanResult1
+
+export type ExperimentalMarketplaceInstallInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly key: string
+  readonly expected_revision: number
+  readonly expected_fingerprint?: string | undefined
+  readonly force?: boolean | undefined
+  readonly accept_untrusted?: boolean | undefined
+}
+
+export type ExperimentalMarketplaceInstallOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceUpdateAllInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+  readonly force?: boolean | undefined
+  readonly accept_untrusted?: boolean | undefined
+}
+
+export type ExperimentalMarketplaceUpdateAllOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceUninstallInput = {
+  readonly key: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+}
+
+export type ExperimentalMarketplaceUninstallOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceToggleInput = {
+  readonly key: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+  readonly component: "package" | "skill" | "mcp"
+  readonly id?: string | undefined
+  readonly enabled: boolean
+}
+
+export type ExperimentalMarketplaceToggleOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceSourceAddInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+  readonly url: string
+  readonly name?: string | undefined
+  readonly trust?: "community" | "private" | undefined
+  readonly headers?: { readonly [x: string]: string } | undefined
+}
+
+export type ExperimentalMarketplaceSourceAddOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceSourceToggleInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+  readonly enabled: boolean
+}
+
+export type ExperimentalMarketplaceSourceToggleOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceSourceRemoveInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly expected_revision: number
+}
+
+export type ExperimentalMarketplaceSourceRemoveOutput = MarketplaceMutationResult
+
+export type ExperimentalMarketplaceProfileExportInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly name?: string | undefined
+  readonly description?: string | undefined
+}
+
+export type ExperimentalMarketplaceProfileExportOutput = MarketplaceProfile
+
+export type ExperimentalMarketplaceCachePruneInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly max_age_days?: number | undefined
+}
+
+export type ExperimentalMarketplaceCachePruneOutput = MarketplaceCacheSummary
 
 /** @deprecated Use `ExperimentalSessionStatsInput`. Removed in the next minor. */
 export type SessionStatsInput = ExperimentalSessionStatsInput

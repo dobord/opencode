@@ -1,0 +1,156 @@
+name: Release Marketplace CLI
+
+on:
+  push:
+    tags: ["marketplace-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketplace-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'dobord/opencode'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - linux-x64-baseline
+          - linux-arm64
+          - linux-x64-baseline-musl
+          - linux-arm64-musl
+          - darwin-x64-baseline
+          - darwin-arm64
+          - windows-x64-baseline
+          - windows-arm64
+    env:
+      OPENCODE_CHANNEL: marketplace
+      OPENCODE_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Set build version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^marketplace-v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$ ]]; then
+              echo "Expected a tag such as marketplace-v2.5.1" >&2
+              exit 1
+            fi
+            version="${GITHUB_REF_NAME#marketplace-v}"
+          else
+            version="0.0.0-marketplace-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          fi
+          echo "OPENCODE_VERSION=$version" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-bun
+        with:
+          bun-version: 1.4.4
+          install-flags: --os="*" --cpu="*" --libc="*"
+      - name: Build CLI and embed Web UI
+        working-directory: packages/cli
+        run: bun run script/build.ts --marketplace --skip-install
+        env:
+          BUN_COMPILE_RELEASE: bun-v1.4.4
+          GH_TOKEN: ${{ github.token }}
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p stage release
+          source="packages/cli/dist/cli-$OPENCODE_TARGET/bin/opencode"
+          asset="opencode-marketplace-$OPENCODE_TARGET"
+          case "$OPENCODE_TARGET" in
+            windows-*)
+              install -m 755 "$source.exe" stage/opencode-marketplace.exe
+              zip -j "release/$asset.zip" stage/opencode-marketplace.exe
+              ;;
+            darwin-*)
+              install -m 755 "$source" stage/opencode-marketplace
+              zip -j "release/$asset.zip" stage/opencode-marketplace
+              ;;
+            linux-*)
+              install -m 755 "$source" stage/opencode-marketplace
+              tar -C stage -czf "release/$asset.tar.gz" opencode-marketplace
+              ;;
+          esac
+      - name: Smoke-test Linux package and isolated paths
+        if: matrix.target == 'linux-x64-baseline'
+        shell: bash
+        run: |
+          tar -xzf "release/opencode-marketplace-$OPENCODE_TARGET.tar.gz" -C "$RUNNER_TEMP"
+          cli="$RUNNER_TEMP/opencode-marketplace"
+          test "$("$cli" --version)" = "opencode-marketplace v$OPENCODE_VERSION"
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/cache"
+          export XDG_STATE_HOME="$RUNNER_TEMP/state"
+          test "$("$cli" debug paths config)" = "$XDG_CONFIG_HOME/opencode-marketplace"
+          test "$("$cli" debug paths data)" = "$XDG_DATA_HOME/opencode-marketplace"
+          test "$("$cli" debug paths cache)" = "$XDG_CACHE_HOME/opencode-marketplace"
+          test "$("$cli" debug paths state)" = "$XDG_STATE_HOME/opencode-marketplace"
+          test "$("$cli" debug paths db)" = "$XDG_DATA_HOME/opencode-marketplace/opencode-marketplace.db"
+          export OPENCODE_PASSWORD=marketplace-ci-smoke
+          cd "$RUNNER_TEMP"
+          "$cli" serve --hostname 127.0.0.1 --port 43871 > marketplace-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
+          curl -fsS --retry 8 --retry-connrefused --retry-max-time 30 --max-time 10 \
+            http://127.0.0.1:43871/settings -o marketplace-web.html || { cat marketplace-server.log; exit 1; }
+          grep -q '<div id="root"' marketplace-web.html
+          curl -fsS --max-time 30 -u "opencode:$OPENCODE_PASSWORD" \
+            http://127.0.0.1:43871/api/experimental/marketplace | jq -e '.state.revision == 0'
+      - name: Validate installer syntax
+        if: matrix.target == 'linux-x64-baseline'
+        run: bash -n script/install-marketplace.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: marketplace-${{ matrix.target }}
+          path: release/*
+          if-no-files-found: error
+
+  publish:
+    if: github.repository == 'dobord/opencode' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          sparse-checkout: script/install-marketplace.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: marketplace-*
+          merge-multiple: true
+          path: release
+      - name: Prepare release assets
+        run: |
+          cp script/install-marketplace.sh release/install-marketplace.sh
+          cd release
+          sha256sum opencode-marketplace-* install-marketplace.sh > SHA256SUMS
+      - name: Publish to GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/marketplace-notes.md" <<'EOF'
+          Standalone Marketplace CLI, TUI and Web UI.
+
+          Install on Linux or macOS with:
+
+          ```sh
+          curl -fsSL https://github.com/dobord/opencode/releases/latest/download/install-marketplace.sh | bash
+          ```
+
+          You can also verify and extract the archive for your platform. Run `opencode-marketplace pair` to open the Web UI, then go to **Settings → Extensions → Marketplace → Sources**.
+          EOF
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --latest \
+            --title "OpenCode Marketplace ${GITHUB_REF_NAME#marketplace-v}" \
+            --notes-file "$RUNNER_TEMP/marketplace-notes.md"

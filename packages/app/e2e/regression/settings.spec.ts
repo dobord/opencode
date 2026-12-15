@@ -9,6 +9,8 @@ import { installSseTransport } from "../utils/sse-transport"
 import { APP_READY_TIMEOUT } from "../utils/waits"
 import { dict as ar } from "../../src/runtime/i18n/ar"
 import { dict as en } from "../../src/runtime/i18n/en"
+import { MarketplaceOperation } from "@opencode/schema/marketplace-operation"
+import { Schema } from "effect"
 
 const directory = "C:/Projects/settings-demo"
 
@@ -59,6 +61,116 @@ const patched = (page: Page) =>
   page.waitForRequest(
     (request) => request.method() === "PATCH" && new URL(request.url()).pathname === `/api/project/${projectID}`,
   )
+
+test("Marketplace renders theme-aware logos and falls back when an image fails", async ({ page }) => {
+  const light =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNw6bj7HwAFZgKpFW1BjgAAAABJRU5ErkJggg=="
+
+  const dark =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGNw6bj7H4QBFWsFUYjksb8AAAAASUVORK5CYII="
+
+  await page.emulateMedia({ colorScheme: "light" })
+
+  const { settings } = await open(page, {
+    marketplace: {
+      view: {
+        state: {
+          revision: 1,
+          sources: [{ id: "catalog", name: "Catalog", url: "https://example.com/catalog.json" }],
+        },
+        errors: [],
+        cache: { root: "cache", objects: 0, total_bytes: 0, fetch_entries: 0, materializations: 0 },
+        listings: [
+          { id: "gmail", name: "Gmail", icon: { "src-light": light, "src-dark": dark } },
+          { id: "broken", name: "Broken logo", icon: { "src-light": "data:image/png;base64,broken" } },
+          { id: "missing", name: "Missing logo" },
+          { id: "single", name: "Single logo", icon: { "src-light": light } },
+        ].map((item) => ({
+          key: `catalog:${item.id}`,
+          source: { id: "catalog", name: "Catalog", url: "https://example.com/catalog.json" },
+          catalog: { schema: "opencode.marketplace/v1" as const, id: "catalog", name: "Catalog", items: [] },
+          item: { ...item, description: item.name, kind: "bundle" as const, version: "1.0.0", install: {} },
+        })),
+      },
+      operations: [],
+    },
+  })
+
+  await settings.getByRole("tab", { name: "Extensions", exact: true }).click()
+  await settings.getByRole("tab", { name: "Marketplace", exact: true }).click()
+
+  const card = (name: string) =>
+    page.locator("section").filter({ has: page.locator("strong").filter({ hasText: new RegExp(`^${name}$`) }) })
+
+  const logo = card("Gmail").locator("img")
+  await expect(logo).toBeVisible()
+  await expect(logo).toHaveJSProperty("naturalWidth", 1)
+  await expect(card("Broken logo").locator("img")).toHaveCount(0)
+  await expect(card("Broken logo").getByText("B", { exact: true })).toBeVisible()
+  await expect(card("Missing logo").getByText("M", { exact: true })).toBeVisible()
+  await page.emulateMedia({ colorScheme: "dark" })
+  await expect(logo).toHaveAttribute("src", dark)
+  await expect(logo).toHaveJSProperty("naturalWidth", 2)
+  await expect(card("Single logo").locator("img")).toHaveAttribute("src", light)
+
+  const marketplace = settings.getByRole("tabpanel", { name: "Marketplace", exact: true })
+  await marketplace.getByRole("button", { name: "Sources", exact: true }).click()
+  await expect(marketplace.getByRole("switch", { name: "Enable Catalog", exact: true })).toBeChecked()
+})
+
+test("Marketplace sources are discoverable and operations remain accessible outside settings and after reload", async ({
+  page,
+}) => {
+  const { settings } = await open(page, {
+    marketplace: {
+      view: {
+        state: { revision: 1 },
+        listings: [],
+        errors: [],
+        source_status: [],
+        cache: { root: "cache", objects: 0, total_bytes: 0, fetch_entries: 0, materializations: 0 },
+      },
+      operations: [
+        Schema.decodeUnknownSync(MarketplaceOperation.Info)({
+          id: MarketplaceOperation.ID.create(),
+          kind: "install",
+          target: "verify-package",
+          location: { directory },
+          version: 2,
+          status: "running",
+          phase: "downloading",
+          progress: { completed: 1, total: 2, unit: "files" },
+          created_at: 1,
+          updated_at: 2,
+          started_at: 1,
+        }),
+      ],
+    },
+  })
+
+  await settings.getByRole("tab", { name: "Extensions", exact: true }).click()
+  await settings.getByRole("tab", { name: "Marketplace", exact: true }).click()
+  const marketplace = settings.getByRole("tabpanel", { name: "Marketplace", exact: true })
+  await marketplace.getByRole("button", { name: "Manage sources", exact: true }).click()
+  const sources = marketplace.getByRole("region", { name: "Sources", exact: true })
+  await expect(sources.getByText("No catalog sources added yet.", { exact: true })).toBeVisible()
+  await expect(sources.getByLabel("Catalog URL or local path", { exact: true })).toBeEditable()
+  await expect(sources.getByRole("button", { name: "Add source", exact: true })).toBeDisabled()
+  await marketplace.getByRole("button", { name: "Marketplace operations", exact: true }).click()
+  const operations = page.getByRole("region", { name: "Marketplace operations", exact: true })
+  await expect(operations).toContainText("verify-package")
+  await expect(operations.getByRole("button", { name: "Cancel", exact: true })).toBeVisible()
+  await operations.getByRole("button", { name: "Close", exact: true }).click()
+  await page.getByRole("button", { name: "Home", exact: true }).click()
+  await expect(page).toHaveURL("/")
+  const badge = page.getByRole("button", { name: "Marketplace operations · 1", exact: true })
+  await badge.click()
+  await expect(operations).toContainText("verify-package")
+  await page.reload()
+  await badge.click()
+  await expect(operations).toContainText("verify-package")
+  await expect(operations.getByRole("button", { name: "Cancel", exact: true })).toBeVisible()
+})
 
 test("settings has its own route and returns through app history", async ({ page }) => {
   const { settings } = await open(page)
