@@ -2,7 +2,7 @@
 
 The current implementation uses Core services, the V2 config document pipeline, and the generated V2 client. It does not load the retired `packages/opencode` runtime.
 
-On the `v2.6.6` base, upstream replaced the SolidJS/Electron clients with Rune. Marketplace is available through the CLI, TUI, and HTTP API. The Web/Desktop Marketplace instructions below describe the `2.5.1-marketplace.5` release; Rune does not yet include that settings UI.
+Rune Web and Desktop share the built-in Marketplace settings page. The terminal client and server use the same catalog and installation state.
 
 ## Install from GitHub Releases
 
@@ -13,9 +13,9 @@ curl -fsSL https://github.com/dobord/opencode/releases/latest/download/install-m
 opencode-marketplace pair
 ```
 
-In the browser, follow the link printed by `pair` and go to **Settings → Extensions → Marketplace → Sources**. Use **Add source** with a repository URL, a catalog JSON URL, or a path on the server. In the terminal, `opencode-marketplace` opens the TUI.
+In the browser, follow the link printed by `pair` and go to **Settings → Marketplace → Sources**. Use **Add source** with a repository URL, a catalog JSON URL, or a path on the server. In the terminal, `opencode-marketplace` opens the TUI.
 
-The installer verifies the SHA-256 of the downloaded archive and installs `~/.local/bin/opencode-marketplace`. It does not modify shell configuration. If needed, add `~/.local/bin` to your `PATH` or invoke the binary by its full path. To select a version, set `OPENCODE_MARKETPLACE_TAG=marketplace-v2.5.1` on the `bash` side of the pipeline. To change the install directory, set `OPENCODE_MARKETPLACE_BIN_DIR=/your/bin`.
+The installer verifies the SHA-256 of the downloaded archive and installs `~/.local/bin/opencode-marketplace`. It does not modify shell configuration. If needed, add `~/.local/bin` to your `PATH` or invoke the binary by its full path. To select a version, set `OPENCODE_MARKETPLACE_TAG=marketplace-v2.6.6-marketplace.1` on the `bash` side of the pipeline. To change the install directory, set `OPENCODE_MARKETPLACE_BIN_DIR=/your/bin`.
 
 For manual installation, download the `opencode-marketplace-<platform>-<architecture>` archive and `SHA256SUMS` from the same release. Linux archives are `.tar.gz` (use a `-musl` build on Alpine); macOS and Windows archives are `.zip`. `x64-baseline` works on supported x64 CPUs without AVX2. After verifying the archive against `SHA256SUMS`, extract it and place `opencode-marketplace` or `opencode-marketplace.exe` in a directory on `PATH`. For example, on Linux after verification:
 
@@ -31,8 +31,8 @@ The Marketplace release has its own global config, data (sessions and credential
 Use the upstream version number, with a `marketplace-` prefix on the Git tag to distinguish it from the official release. Push the new tag pointing at the tested Marketplace commit:
 
 ```sh
-git tag marketplace-v2.5.1
-git push origin marketplace-v2.5.1
+git tag marketplace-v2.6.6-marketplace.1
+git push origin marketplace-v2.6.6-marketplace.1
 ```
 
 The **Release Marketplace CLI** workflow builds the Linux, macOS and Windows archives, runs a Linux smoke test, and publishes the assets, installer and checksums to the fork's GitHub Release. Once the workflow is on the default branch, a manual run on a branch builds artifacts without publishing. The workflow does not require the upstream signing or package-publishing credentials.
@@ -45,33 +45,11 @@ Repository tests that exercise Node's plugin loader also need a modern Node runt
 
 ```sh
 bun install --frozen-lockfile
-bun run --cwd packages/cli script/build.ts --single --baseline --skip-install
-bun run --cwd packages/desktop build
+(cd packages/desktop && pwsh scripts/web.ps1 -NoServe)
+OPENCODE_CHANNEL=marketplace bun run --cwd packages/cli script/build.ts --marketplace --single --baseline --skip-install
 ```
 
-The CLI build also builds and embeds the Web UI. On Linux x64 the CLI is `packages/cli/dist/cli-linux-x64/bin/opencode`. Desktop output is `packages/desktop/out`; run it with `bun run --cwd packages/desktop preview`.
-
-Keep `--baseline` on x64: Desktop bundles the baseline CLI package. Without it, the desktop build can download a published CLI instead of using your local Marketplace implementation.
-
-To resume after the Web stage completed, add `--reuse-web-ui` to the CLI build command. It reuses `.cache/bun-app-archive.bin` and fails if that archive is absent. Do not use it after frontend changes.
-
-To produce a standalone desktop directory without installing it:
-
-```sh
-cd packages/desktop
-bun --bun x electron-builder --linux --x64 --dir --publish never --config electron-builder.config.ts
-```
-
-The desktop executable is then under `packages/desktop/dist/linux-unpacked/`.
-
-On this Ubuntu host, both the unprivileged user-namespace sandbox and the local SUID helper are unavailable. For the explicitly approved **local-only** manual check, launch with an isolated profile:
-
-```sh
-OPENCODE_DESKTOP_TEST_ROOT=/tmp/opencode/marketplace-run \
-  ./packages/desktop/dist/linux-unpacked/ai.opencode.desktop.dev --no-sandbox
-```
-
-`--no-sandbox` disables Electron's protective sandbox. Do not use this command for untrusted projects/plugins or turn the flag into an application default. No system sandbox settings are changed.
+The CLI embeds the compiled Rune Web bundle. On Linux x64 the CLI is `packages/cli/dist/cli-linux-x64-baseline/bin/opencode`. See [`packages/desktop/AGENTS.md`](../packages/desktop/AGENTS.md) for Rune's build toolchain and native Desktop build. `--reuse-web-ui` reuses a packaged archive from an earlier CLI build; omit it after Web changes.
 
 ## Isolated manual check
 
@@ -86,23 +64,23 @@ export XDG_CACHE_HOME="$MARKETPLACE_TEST_ROOT/cache"
 export OPENCODE_PASSWORD=marketplace-local
 mkdir -p "$MARKETPLACE_TEST_ROOT/project"
 
-./packages/cli/dist/cli-linux-x64/bin/opencode serve --port 4410
+./packages/cli/dist/cli-linux-x64-baseline/bin/opencode serve --port 4410
 ```
 
 In another terminal, with the password set:
 
 ```sh
 export OPENCODE_PASSWORD=marketplace-local
-./packages/cli/dist/cli-linux-x64/bin/opencode marketplace source-add https://github.com/openai/plugins --server http://127.0.0.1:4410
-./packages/cli/dist/cli-linux-x64/bin/opencode marketplace list --server http://127.0.0.1:4410
-./packages/cli/dist/cli-linux-x64/bin/opencode --server http://127.0.0.1:4410
+./packages/cli/dist/cli-linux-x64-baseline/bin/opencode marketplace source-add https://github.com/openai/plugins --server http://127.0.0.1:4410
+./packages/cli/dist/cli-linux-x64-baseline/bin/opencode marketplace list --server http://127.0.0.1:4410
+./packages/cli/dist/cli-linux-x64-baseline/bin/opencode --server http://127.0.0.1:4410
 ```
 
-- **Web:** open `http://127.0.0.1:4410`, then **Settings → Extensions → Marketplace → Sources**. Connect using username `opencode` and password `marketplace-local` if prompted.
+- **Rune Web:** open `http://127.0.0.1:4410`, connect with `marketplace-local`, then open **Settings → Marketplace**.
 - **TUI:** use `/marketplace` or choose **Marketplace** from the command palette.
-- **Desktop:** set `OPENCODE_DESKTOP_TEST_ROOT=/tmp/opencode/marketplace-run` when launching the built desktop executable or `bun run --cwd packages/desktop preview`. This isolates both desktop preferences and its server. You can also add `http://127.0.0.1:4410` in its server settings to inspect the exact Web/TUI test server.
+- **Rune Desktop:** run the fork's Rune client and connect to the isolated server above. Open **Settings → Marketplace**.
 
-**Install** applies a package immediately when its plan needs no further action. Setup instructions, disabled MCP servers that need configuration or enabling, declared permissions, and configuration conflicts are shown for review before changes are applied. Under an installed package, use **Manage skills and MCP servers** in Web/Desktop, or the package's **Skills** actions in TUI, to toggle individual components. Source edits and package operations live in SQLite and do not rewrite `opencode.json(c)`. Plugin and config consumers reload without restarting the server.
+**Install** applies a package immediately when its plan needs no further action. Setup instructions, disabled MCP servers that need configuration or enabling, declared permissions, and configuration conflicts are shown for review before changes are applied. Under an installed package, use **Manage** in Rune or the package's **Skills** and **MCP** actions in TUI to toggle individual components. Enable `experimental.marketplace_operations` on the server to use the **Operations** history and background installation plans. Source edits and package operations live in SQLite and do not rewrite `opencode.json(c)`. Plugin and config consumers reload without restarting the server.
 
 There is no built-in catalog or bundled demonstration plugin. Add sources explicitly. Automated tests create their own isolated fixtures. Arbitrary third-party V1 plugin implementations still require a source-level port; Marketplace does not translate executable plugin code.
 

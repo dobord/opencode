@@ -13,8 +13,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  web:
+    if: github.repository == 'dobord/opencode'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Install Rune Web toolchain
+        working-directory: packages/desktop
+        run: |
+          rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+          cargo install wasm-bindgen-cli --version "$version" --locked
+      - name: Build Rune Web
+        working-directory: packages/desktop
+        shell: pwsh
+        env:
+          OPENCODE_CHANNEL: marketplace
+          CARGO_INCREMENTAL: "0"
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -notmatch '^marketplace-v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$') {
+              throw 'Expected a tag such as marketplace-v2.6.6-marketplace.1'
+            }
+            $env:OPENCODE_VERSION = $env:GITHUB_REF_NAME -replace '^marketplace-v', ''
+          } else {
+            $env:OPENCODE_VERSION = "0.0.0-marketplace-$($env:GITHUB_RUN_NUMBER).$($env:GITHUB_RUN_ATTEMPT)"
+          }
+          ./scripts/web.ps1 -NoServe -FastRelease -Out "$env:RUNNER_TEMP/web"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rune-web
+          path: ${{ runner.temp }}/web
+          if-no-files-found: error
+          compression-level: 0
+
   build:
     if: github.repository == 'dobord/opencode'
+    needs: web
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -53,12 +92,17 @@ jobs:
         with:
           bun-version: 1.4.4
           install-flags: --os="*" --cpu="*" --libc="*"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rune-web
+          path: ${{ runner.temp }}/web
       - name: Build CLI and embed Web UI
         working-directory: packages/cli
         run: bun run script/build.ts --marketplace --skip-install
         env:
           BUN_COMPILE_RELEASE: bun-v1.4.4
           GH_TOKEN: ${{ github.token }}
+          OPENCODE_WEB_DIR: ${{ runner.temp }}/web
       - name: Package
         shell: bash
         run: |
@@ -102,7 +146,8 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
           curl -fsS --retry 8 --retry-connrefused --retry-max-time 30 --max-time 10 \
             http://127.0.0.1:43871/settings -o marketplace-web.html || { cat marketplace-server.log; exit 1; }
-          grep -q '<div id="root"' marketplace-web.html
+          curl -fsS --max-time 30 http://127.0.0.1:43871/plugins/marketplace.psbcpack -o marketplace.psbcpack
+          test "$(head -c 4 marketplace.psbcpack)" = PSBP
           curl -fsS --max-time 30 -u "opencode:$OPENCODE_PASSWORD" \
             http://127.0.0.1:43871/api/experimental/marketplace | jq -e '.state.revision == 0'
       - name: Validate installer syntax
@@ -149,7 +194,7 @@ jobs:
           curl -fsSL https://github.com/dobord/opencode/releases/latest/download/install-marketplace.sh | bash
           ```
 
-          You can also verify and extract the archive for your platform. Run `opencode-marketplace pair` to open the Web UI, then go to **Settings → Extensions → Marketplace → Sources**.
+          You can also verify and extract the archive for your platform. Run `opencode-marketplace pair` to open Rune Web, then go to **Settings → Marketplace → Sources**.
           EOF
           gh release create "$GITHUB_REF_NAME" release/* --verify-tag --latest \
             --title "OpenCode Marketplace ${GITHUB_REF_NAME#marketplace-v}" \

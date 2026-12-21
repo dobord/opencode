@@ -1,0 +1,7 @@
+#:schema ../plugin.schema.json
+id = "marketplace"
+name = "Marketplace"
+version = "1.0.0"
+contract = "1.22"
+description = "Browse and manage OpenCode catalog sources and packages"
+capabilities = ["server-write"]
