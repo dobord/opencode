@@ -2,6 +2,8 @@
 
 The current implementation uses Core services, the V2 config document pipeline, and the generated V2 client. It does not load the retired `packages/opencode` runtime.
 
+On the `v2.6.6` base, upstream replaced the SolidJS/Electron clients with Rune. Marketplace is available through the CLI, TUI, and HTTP API. The Web/Desktop Marketplace instructions below describe the `2.5.1-marketplace.5` release; Rune does not yet include that settings UI.
+
 ## Install from GitHub Releases
 
 The [fork's releases](https://github.com/dobord/opencode/releases) contain a standalone CLI with the TUI and Web UI embedded. On Linux and macOS:

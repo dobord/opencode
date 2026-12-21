@@ -2,6 +2,7 @@
 
 /// Every feature flag, in registry order.
 pub const FLAGS: &[&str] = &[
+    "marketplace_operations",
     "todo",
     "media_blob",
     "session_asset",
@@ -40,6 +41,7 @@ pub const OPT_IN_ONLY: &[&str] = &[
     "env_secrets",
     "model_speeds",
     "idle_compaction",
+    "marketplace_operations",
 ];
 
 /// Flags that stay off outside local and dev builds, whatever turns them on.

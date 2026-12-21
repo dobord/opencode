@@ -1474,6 +1474,7 @@ declare module "opencode:plugin" {
       codemode_vm?: boolean
       session_tools?: boolean
       all_flags?: boolean
+      marketplace_operations?: boolean
       todo?: boolean
       media_blob?: boolean
       session_asset?: boolean
@@ -2572,6 +2573,394 @@ declare module "opencode:plugin" {
   export type MachineUpdateState = "downloading" | "draining" | "restarting" | "up-to-date"
 
   export type MachineVersion = string
+
+  export type MarketplaceCacheSummary = {
+    root: string
+    objects: number
+    total_bytes: number
+    fetch_entries: number
+    materializations: number
+  }
+
+  export type MarketplaceCatalog = {
+    schema: "opencode.marketplace/v1"
+    id: string
+    name: string
+    description?: string
+    items: MarketplaceItem[]
+  }
+
+  export type MarketplaceConflict = {
+    path: string
+    current: unknown
+    incoming: unknown
+  }
+
+  export type MarketplaceInstalled = {
+    source: string
+    source_url?: string
+    source_trust?: "official" | "verified" | "community" | "private"
+    catalog: string
+    catalog_name?: string
+    item: string
+    name: string
+    kind: "plugin" | "skill" | "agent" | "command" | "mcp" | "bundle"
+    version: string
+    publisher?: string
+    fingerprint: string
+    installed_at: string
+    updated_at: string
+    snapshot?: unknown
+    plan: unknown
+    materialized_plan?: unknown
+    active_plan?: unknown
+    receipt: unknown
+    enabled?: boolean
+    disabled_skills?: string[]
+    disabled_mcp?: string[]
+    catalog_digest?: string
+    manifest_digest?: string
+    materialized_digest?: string
+    artifact_digests?: string[]
+  }
+
+  export type MarketplaceItem = {
+    id: string
+    name: string
+    description: string
+    kind: "plugin" | "skill" | "agent" | "command" | "mcp" | "bundle"
+    version: string
+    publisher?: {
+      name: string
+      url?: string
+    }
+    homepage?: string
+    repository?: string
+    license?: string
+    tags?: string[]
+    featured?: boolean
+    icon?: {
+      "src-light": string
+      "src-dark"?: string
+    }
+    brand_color?: string
+    permissions?: string[]
+    setup?: string[]
+    requires_restart?: boolean
+    install: {
+      foreign?: {
+        format: "claude" | "copilot" | "codex"
+        catalog_url: string
+        entry: Record<string, unknown>
+      }
+      plugins?: Array<string | [string, Record<string, unknown>]>
+      skills?: {
+        paths?: string[]
+        urls?: string[]
+        items?: Array<{
+          id: string
+          name: string
+          description?: string
+          path?: string
+          url?: string
+          enabled?: boolean
+          files?: Record<string, string>
+        }>
+      }
+      agents?: Record<string, Record<string, unknown>>
+      commands?: Record<string, Record<string, unknown>>
+      mcp?: Record<string, Record<string, unknown>>
+      instructions?: string[]
+    }
+  }
+
+  export type MarketplaceListing = {
+    key: string
+    source: MarketplaceSource
+    catalog: MarketplaceCatalog
+    item: MarketplaceItem
+    status?: "available" | "installed" | "update"
+    orphaned?: boolean
+    installed_components?: {
+      skills: Array<{
+        id: string
+        name: string
+        description?: string
+      }>
+      mcp: string[]
+    }
+    catalog_url?: string
+    catalog_digest?: string
+  }
+
+  export type MarketplaceLoadError = {
+    source: MarketplaceSource
+    message: string
+  }
+
+  export type MarketplaceMutationResult = {
+    ok: true
+    changed: boolean
+    view: MarketplaceView
+    connect_mcp: string[]
+    preserved: string[]
+  } | {
+    ok: false
+    reason: "conflict" | "revision" | "trust" | "not_found" | "materialization"
+    message: string
+    revision?: number
+    conflicts?: MarketplaceConflict[]
+  }
+
+  export type MarketplaceOperationCommand = {
+    kind: "source-add"
+    url: string
+    name?: string
+    trust?: "community" | "private"
+    headers?: Record<string, string>
+  } | {
+    kind: "source-remove"
+    id: string
+  } | {
+    kind: "source-toggle"
+    id: string
+    enabled: boolean
+  } | {
+    kind: "refresh"
+  } | {
+    kind: "prepare-install"
+    key: string
+    apply_if_ready?: boolean
+  } | {
+    kind: "install"
+    key: string
+    expected_fingerprint: string
+    force?: boolean
+    accept_untrusted?: boolean
+  } | {
+    kind: "uninstall"
+    key: string
+  } | {
+    kind: "update-all"
+    force?: boolean
+    accept_untrusted?: boolean
+  } | {
+    kind: "toggle"
+    key: string
+    component: "package" | "skill" | "mcp"
+    id?: string
+    enabled: boolean
+  } | {
+    kind: "prune"
+    max_age_days?: number
+  }
+
+  export type MarketplaceOperationFailure = {
+    code: "invalid-request" | "conflict" | "trust" | "download" | "not-found" | "internal"
+    message: string
+    retryable: boolean
+  }
+
+  export type MarketplaceOperationID = string
+
+  export type MarketplaceOperationInfo = {
+    id: MarketplaceOperationID
+    kind: "source-add" | "source-remove" | "source-toggle" | "refresh" | "prepare-install" | "install" | "uninstall" | "update-all" | "toggle" | "prune"
+    target?: string
+    outcomes?: MarketplaceOperationPackageResult[]
+    warnings?: string[]
+    location: ApiLocationRef
+    version: number
+    created_at: number
+    updated_at: number
+    status: "queued"
+  } | {
+    id: MarketplaceOperationID
+    kind: "source-add" | "source-remove" | "source-toggle" | "refresh" | "prepare-install" | "install" | "uninstall" | "update-all" | "toggle" | "prune"
+    target?: string
+    outcomes?: MarketplaceOperationPackageResult[]
+    warnings?: string[]
+    location: ApiLocationRef
+    version: number
+    created_at: number
+    updated_at: number
+    started_at: number
+    phase: "starting" | "checking-source" | "resolving" | "checking-conflicts" | "downloading" | "materializing" | "applying" | "refreshing-config"
+    progress?: MarketplaceOperationProgress
+    status: "running"
+  } | {
+    id: MarketplaceOperationID
+    kind: "source-add" | "source-remove" | "source-toggle" | "refresh" | "prepare-install" | "install" | "uninstall" | "update-all" | "toggle" | "prune"
+    target?: string
+    outcomes?: MarketplaceOperationPackageResult[]
+    warnings?: string[]
+    location: ApiLocationRef
+    version: number
+    created_at: number
+    updated_at: number
+    started_at: number
+    phase: "starting" | "checking-source" | "resolving" | "checking-conflicts" | "downloading" | "materializing" | "applying" | "refreshing-config"
+    progress?: MarketplaceOperationProgress
+    status: "cancelling"
+  } | {
+    id: MarketplaceOperationID
+    kind: "source-add" | "source-remove" | "source-toggle" | "refresh" | "prepare-install" | "install" | "uninstall" | "update-all" | "toggle" | "prune"
+    target?: string
+    outcomes?: MarketplaceOperationPackageResult[]
+    warnings?: string[]
+    location: ApiLocationRef
+    version: number
+    created_at: number
+    updated_at: number
+    started_at?: number
+    finished_at: number
+    status: "succeeded"
+    result: MarketplaceOperationResult
+  } | {
+    id: MarketplaceOperationID
+    kind: "source-add" | "source-remove" | "source-toggle" | "refresh" | "prepare-install" | "install" | "uninstall" | "update-all" | "toggle" | "prune"
+    target?: string
+    outcomes?: MarketplaceOperationPackageResult[]
+    warnings?: string[]
+    location: ApiLocationRef
+    version: number
+    created_at: number
+    updated_at: number
+    started_at?: number
+    finished_at: number
+    status: "failed"
+    error: MarketplaceOperationFailure
+  } | {
+    id: MarketplaceOperationID
+    kind: "source-add" | "source-remove" | "source-toggle" | "refresh" | "prepare-install" | "install" | "uninstall" | "update-all" | "toggle" | "prune"
+    target?: string
+    outcomes?: MarketplaceOperationPackageResult[]
+    warnings?: string[]
+    location: ApiLocationRef
+    version: number
+    created_at: number
+    updated_at: number
+    started_at?: number
+    finished_at: number
+    status: "cancelled"
+  } | {
+    id: MarketplaceOperationID
+    kind: "source-add" | "source-remove" | "source-toggle" | "refresh" | "prepare-install" | "install" | "uninstall" | "update-all" | "toggle" | "prune"
+    target?: string
+    outcomes?: MarketplaceOperationPackageResult[]
+    warnings?: string[]
+    location: ApiLocationRef
+    version: number
+    created_at: number
+    updated_at: number
+    started_at?: number
+    finished_at: number
+    status: "interrupted"
+  }
+
+  export type MarketplaceOperationPackageResult = {
+    key: string
+    status: "succeeded"
+    revision: number
+  } | {
+    key: string
+    status: "failed"
+    error: MarketplaceOperationFailure
+  }
+
+  export type MarketplaceOperationProgress = {
+    completed: number
+    total?: number
+    unit: "bytes" | "objects" | "files" | "packages"
+  }
+
+  export type MarketplaceOperationRequestID = string
+
+  export type MarketplaceOperationResult = {
+    revision?: number
+    changed?: boolean
+    connect_mcp?: string[]
+    plan?: MarketplacePlanResult
+    fingerprint?: string
+  }
+
+  export type MarketplaceOperationUpdated = _Event1<"marketplace.operation.updated", {
+    operation: MarketplaceOperationInfo
+  }>
+
+  export type MarketplacePlanResult = {
+    ok: true
+    key: string
+    action: "install" | "update"
+    trust_warning: boolean
+    requires_confirmation?: boolean
+    setup?: string[]
+    fingerprint?: string
+    conflicts: MarketplaceConflict[]
+    permissions: string[]
+    summary: string
+  } | {
+    ok: false
+    reason: "not_found" | "materialization"
+    message: string
+  }
+
+  export type MarketplaceProfile = {
+    schema: "opencode.marketplace.profile/v1"
+    name: string
+    description?: string
+    generated_at: string
+    sources: Array<{
+      id: string
+      name: string
+      url: string
+      trust?: "official" | "verified" | "community" | "private"
+    }>
+    packages: Array<{
+      key: string
+      source: string
+      catalog: string
+      item: string
+      name: string
+      kind: string
+      version: string
+      enabled: boolean
+      components: {
+        skills: Record<string, boolean>
+        mcp: Record<string, boolean>
+      }
+    }>
+  }
+
+  export type MarketplaceSource = {
+    id: string
+    name: string
+    url: string
+    reference?: string
+    enabled?: boolean
+    trust?: "official" | "verified" | "community" | "private"
+    headers?: Record<string, string>
+  }
+
+  export type MarketplaceSourceStatus = {
+    id: string
+    status: "checking" | "ready" | "failed" | "disabled"
+    message?: string
+  }
+
+  export type MarketplaceState = {
+    revision?: number
+    sources?: MarketplaceSource[]
+    installed?: Record<string, MarketplaceInstalled>
+  }
+
+  export type MarketplaceView = {
+    source_status?: MarketplaceSourceStatus[]
+    state: MarketplaceState
+    listings: MarketplaceListing[]
+    errors: MarketplaceLoadError[]
+    cache: MarketplaceCacheSummary
+  }
 
   export type McpAppCallResult = {
     isError: boolean
@@ -4542,7 +4931,7 @@ declare module "opencode:plugin" {
     resetsAt: number
   }
 
-  export type V2Event = LocationShutdown | ModelsDevRefreshed | CredentialUpdated | CredentialSwitched | IntegrationUpdated | ProviderUpdated | ModelUpdated | AgentUpdated | SessionCreated | SessionAgentSelected | SessionModelSelected | SessionMoved | SessionRenamed | SessionMetadataUpdated | SessionPermissions | SessionViewed | SessionArchived | SessionUnarchived | SessionUsageUpdated | SessionDeleted | SessionForked | SessionInboxDelivered | SessionInboxEnqueued | SessionInboxCancelled | SessionInboxDeliveryChanged | SessionExecutionStarted | SessionExecutionSucceeded | SessionExecutionFailed | SessionExecutionInterrupted | SessionInstructionsUpdated | SessionSynthetic | SessionSkillActivated | SessionShellStarted | SessionShellEnded | SessionStepStarted | SessionStepFirstToken | SessionStepStreamed | SessionStepEnded | SessionStepFailed | SessionTextStarted | SessionTextDelta | SessionTextEnded | SessionReasoningStarted | SessionReasoningDelta | SessionReasoningEnded | SessionToolInputStarted | SessionToolInputDelta | SessionToolInputEnded | SessionToolCalled | SessionToolDurable | SessionToolProgress | SessionToolSuccess | SessionToolFailed | SessionRetryScheduled | SessionCompactionStarted | SessionCompactionDelta | SessionCompactionEnded | SessionCompactionFailed | SessionRevertStaged | SessionRevertCleared | SessionRevertCommitted | FilesystemChanged | ReferenceUpdated | PermissionAsked | PermissionReplied | PluginUpdated | ProjectUpdated | WorktreeUpdated | WorktreeResolved | CommandUpdated | ConfigUpdated | SkillUpdated | PtyCreated | PtyUpdated | PtyExited | PtyDeleted | PersistentPtyAdded | PersistentPtyRemoved | PersistentPtyUpdated | ShellCreated | ShellExited | ShellDeleted | ExperimentalJobUpdated | FormCreated | FormReplied | FormCancelled | WebsearchUpdated | ExperimentalPushUpdated | ArtifactUpdated | SessionAssetAdded | SessionAssetUpdated | SessionAssetRemoved | EnvSecretUpdated | SessionStatusUpdated | SessionIdle | TuiPromptAppend | TuiCommandExecute | TuiToastShow | TuiSessionSelect | InstallationUpdated | InstallationUpdateAvailable | VcsBranchUpdated | McpStatusChanged | McpResourcesChanged | ExperimentalMcpEvent | ExperimentalSpaceResync | ExperimentalSpaceUpdated | ExperimentalSpaceDeleted | V2EventRpc | V2EventServerConnected
+  export type V2Event = LocationShutdown | ModelsDevRefreshed | CredentialUpdated | CredentialSwitched | IntegrationUpdated | ProviderUpdated | ModelUpdated | AgentUpdated | SessionCreated | SessionAgentSelected | SessionModelSelected | SessionMoved | SessionRenamed | SessionMetadataUpdated | SessionPermissions | SessionViewed | SessionArchived | SessionUnarchived | SessionUsageUpdated | SessionDeleted | SessionForked | SessionInboxDelivered | SessionInboxEnqueued | SessionInboxCancelled | SessionInboxDeliveryChanged | SessionExecutionStarted | SessionExecutionSucceeded | SessionExecutionFailed | SessionExecutionInterrupted | SessionInstructionsUpdated | SessionSynthetic | SessionSkillActivated | SessionShellStarted | SessionShellEnded | SessionStepStarted | SessionStepFirstToken | SessionStepStreamed | SessionStepEnded | SessionStepFailed | SessionTextStarted | SessionTextDelta | SessionTextEnded | SessionReasoningStarted | SessionReasoningDelta | SessionReasoningEnded | SessionToolInputStarted | SessionToolInputDelta | SessionToolInputEnded | SessionToolCalled | SessionToolDurable | SessionToolProgress | SessionToolSuccess | SessionToolFailed | SessionRetryScheduled | SessionCompactionStarted | SessionCompactionDelta | SessionCompactionEnded | SessionCompactionFailed | SessionRevertStaged | SessionRevertCleared | SessionRevertCommitted | MarketplaceOperationUpdated | FilesystemChanged | ReferenceUpdated | PermissionAsked | PermissionReplied | PluginUpdated | ProjectUpdated | WorktreeUpdated | WorktreeResolved | CommandUpdated | ConfigUpdated | SkillUpdated | PtyCreated | PtyUpdated | PtyExited | PtyDeleted | PersistentPtyAdded | PersistentPtyRemoved | PersistentPtyUpdated | ShellCreated | ShellExited | ShellDeleted | ExperimentalJobUpdated | FormCreated | FormReplied | FormCancelled | WebsearchUpdated | ExperimentalPushUpdated | ArtifactUpdated | SessionAssetAdded | SessionAssetUpdated | SessionAssetRemoved | EnvSecretUpdated | SessionStatusUpdated | SessionIdle | TuiPromptAppend | TuiCommandExecute | TuiToastShow | TuiSessionSelect | InstallationUpdated | InstallationUpdateAvailable | VcsBranchUpdated | McpStatusChanged | McpResourcesChanged | ExperimentalMcpEvent | ExperimentalSpaceResync | ExperimentalSpaceUpdated | ExperimentalSpaceDeleted | V2EventRpc | V2EventServerConnected
 
   export type V2EventRpc = {
     id: EventID
@@ -5000,7 +5389,7 @@ declare module "opencode:plugin" {
     }
     event: {
       subscribe: (input?: {
-        types?: Array<("location.shutdown" | "models-dev.refreshed" | "credential.updated" | "credential.switched" | "integration.updated" | "provider.updated" | "model.updated" | "agent.updated" | "session.created" | "session.agent.selected" | "session.model.selected" | "session.moved" | "session.renamed" | "session.metadata.updated" | "session.permissions" | "session.viewed" | "session.archived" | "session.unarchived" | "session.usage.updated" | "session.deleted" | "session.forked" | "session.inbox.delivered" | "session.inbox.enqueued" | "session.inbox.cancelled" | "session.inbox.delivery.changed" | "session.execution.started" | "session.execution.succeeded" | "session.execution.failed" | "session.execution.interrupted" | "session.instructions.updated" | "session.synthetic" | "session.skill.activated" | "session.shell.started" | "session.shell.ended" | "session.step.started" | "session.step.first-token" | "session.step.streamed" | "session.step.ended" | "session.step.failed" | "session.text.started" | "session.text.delta" | "session.text.ended" | "session.reasoning.started" | "session.reasoning.delta" | "session.reasoning.ended" | "session.tool.input.started" | "session.tool.input.delta" | "session.tool.input.ended" | "session.tool.called" | "session.tool.durable" | "session.tool.progress" | "session.tool.success" | "session.tool.failed" | "session.retry.scheduled" | "session.compaction.started" | "session.compaction.delta" | "session.compaction.ended" | "session.compaction.failed" | "session.revert.staged" | "session.revert.cleared" | "session.revert.committed" | "filesystem.changed" | "reference.updated" | "permission.asked" | "permission.replied" | "plugin.updated" | "project.updated" | "worktree.updated" | "worktree.resolved" | "command.updated" | "config.updated" | "skill.updated" | "pty.created" | "pty.updated" | "pty.exited" | "pty.deleted" | "persistent-pty.added" | "persistent-pty.removed" | "persistent-pty.updated" | "shell.created" | "shell.exited" | "shell.deleted" | "experimental.job.updated" | "form.created" | "form.replied" | "form.cancelled" | "websearch.updated" | "experimental.push.updated" | "artifact.updated" | "session.asset.added" | "session.asset.updated" | "session.asset.removed" | "env_secret.updated" | "session.status" | "session.idle" | "tui.prompt.append" | "tui.command.execute" | "tui.toast.show" | "tui.session.select" | "installation.updated" | "installation.update-available" | "vcs.branch.updated" | "mcp.status.changed" | "mcp.resources.changed" | "experimental.mcp.event") | string>
+        types?: Array<("location.shutdown" | "models-dev.refreshed" | "credential.updated" | "credential.switched" | "integration.updated" | "provider.updated" | "model.updated" | "agent.updated" | "session.created" | "session.agent.selected" | "session.model.selected" | "session.moved" | "session.renamed" | "session.metadata.updated" | "session.permissions" | "session.viewed" | "session.archived" | "session.unarchived" | "session.usage.updated" | "session.deleted" | "session.forked" | "session.inbox.delivered" | "session.inbox.enqueued" | "session.inbox.cancelled" | "session.inbox.delivery.changed" | "session.execution.started" | "session.execution.succeeded" | "session.execution.failed" | "session.execution.interrupted" | "session.instructions.updated" | "session.synthetic" | "session.skill.activated" | "session.shell.started" | "session.shell.ended" | "session.step.started" | "session.step.first-token" | "session.step.streamed" | "session.step.ended" | "session.step.failed" | "session.text.started" | "session.text.delta" | "session.text.ended" | "session.reasoning.started" | "session.reasoning.delta" | "session.reasoning.ended" | "session.tool.input.started" | "session.tool.input.delta" | "session.tool.input.ended" | "session.tool.called" | "session.tool.durable" | "session.tool.progress" | "session.tool.success" | "session.tool.failed" | "session.retry.scheduled" | "session.compaction.started" | "session.compaction.delta" | "session.compaction.ended" | "session.compaction.failed" | "session.revert.staged" | "session.revert.cleared" | "session.revert.committed" | "marketplace.operation.updated" | "filesystem.changed" | "reference.updated" | "permission.asked" | "permission.replied" | "plugin.updated" | "project.updated" | "worktree.updated" | "worktree.resolved" | "command.updated" | "config.updated" | "skill.updated" | "pty.created" | "pty.updated" | "pty.exited" | "pty.deleted" | "persistent-pty.added" | "persistent-pty.removed" | "persistent-pty.updated" | "shell.created" | "shell.exited" | "shell.deleted" | "experimental.job.updated" | "form.created" | "form.replied" | "form.cancelled" | "websearch.updated" | "experimental.push.updated" | "artifact.updated" | "session.asset.added" | "session.asset.updated" | "session.asset.removed" | "env_secret.updated" | "session.status" | "session.idle" | "tui.prompt.append" | "tui.command.execute" | "tui.toast.show" | "tui.session.select" | "installation.updated" | "installation.update-available" | "vcs.branch.updated" | "mcp.status.changed" | "mcp.resources.changed" | "experimental.mcp.event") | string>
       }) => Promise<void>
     }
     experimental: {
@@ -5271,6 +5660,94 @@ declare module "opencode:plugin" {
           version?: string
           mode?: MachineUpdateMode
         }) => Promise<MachineUpdateResult>
+      }
+      marketplace: {
+        cachePrune: (input?: {
+          location?: { directory?: string }
+          max_age_days?: number
+        }) => Promise<MarketplaceCacheSummary>
+        get: (input?: {
+          location?: { directory?: string }
+        }) => Promise<MarketplaceView>
+        install: (input: {
+          location?: { directory?: string }
+          key: string
+          expected_revision: number
+          expected_fingerprint?: string
+          force?: boolean
+          accept_untrusted?: boolean
+        }) => Promise<MarketplaceMutationResult>
+        operations: {
+          cancel: (input: {
+            id: string
+            location?: { directory?: string }
+          }) => Promise<MarketplaceOperationInfo>
+          create: (input: {
+            location?: { directory?: string }
+            request_id: MarketplaceOperationRequestID
+            command: MarketplaceOperationCommand
+          }) => Promise<MarketplaceOperationInfo>
+          get: (input: {
+            id: string
+            location?: { directory?: string }
+          }) => Promise<MarketplaceOperationInfo>
+          list: (input?: {
+            location?: { directory?: string }
+          }) => Promise<MarketplaceOperationInfo[]>
+        }
+        plan: (input: {
+          location?: { directory?: string }
+          key: string
+        }) => Promise<MarketplacePlanResult>
+        profileExport: (input?: {
+          location?: { directory?: string }
+          name?: string
+          description?: string
+        }) => Promise<MarketplaceProfile>
+        refresh: (input?: {
+          location?: { directory?: string }
+        }) => Promise<MarketplaceView>
+        snapshot: (input?: {
+          location?: { directory?: string }
+        }) => Promise<MarketplaceView>
+        sourceAdd: (input: {
+          location?: { directory?: string }
+          expected_revision: number
+          url: string
+          name?: string
+          trust?: "community" | "private"
+          headers?: Record<string, string>
+        }) => Promise<MarketplaceMutationResult>
+        sourceRemove: (input: {
+          id: string
+          location?: { directory?: string }
+          expected_revision: number
+        }) => Promise<MarketplaceMutationResult>
+        sourceToggle: (input: {
+          id: string
+          location?: { directory?: string }
+          expected_revision: number
+          enabled: boolean
+        }) => Promise<MarketplaceMutationResult>
+        toggle: (input: {
+          key: string
+          location?: { directory?: string }
+          expected_revision: number
+          component: "package" | "skill" | "mcp"
+          id?: string
+          enabled: boolean
+        }) => Promise<MarketplaceMutationResult>
+        uninstall: (input: {
+          key: string
+          location?: { directory?: string }
+          expected_revision: number
+        }) => Promise<MarketplaceMutationResult>
+        updateAll: (input: {
+          location?: { directory?: string }
+          expected_revision: number
+          force?: boolean
+          accept_untrusted?: boolean
+        }) => Promise<MarketplaceMutationResult>
       }
       mcp: {
         add: (input: {

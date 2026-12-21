@@ -8932,6 +8932,642 @@ pub struct SessionCompactionDelta {
     pub data: SessionCompactionDeltaData,
 }
 
+string_type!(MarketplaceOperationID, "`MarketplaceOperation.ID`");
+
+literal_enum! {
+MarketplaceOperationInfoQueuedKind {
+    SourceAdd => "source-add",
+    SourceRemove => "source-remove",
+    SourceToggle => "source-toggle",
+    Refresh => "refresh",
+    PrepareInstall => "prepare-install",
+    Install => "install",
+    Uninstall => "uninstall",
+    UpdateAll => "update-all",
+    Toggle => "toggle",
+    Prune => "prune",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationPackageResultSucceeded {
+    pub key: String,
+    pub status: tag::Succeeded,
+    pub revision: i64,
+}
+
+literal_enum! {
+MarketplaceOperationFailureCode {
+    InvalidRequest => "invalid-request",
+    Conflict => "conflict",
+    Trust => "trust",
+    Download => "download",
+    NotFound => "not-found",
+    Internal => "internal",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationFailure {
+    pub code: MarketplaceOperationFailureCode,
+    pub message: String,
+    pub retryable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationPackageResultFailed {
+    pub key: String,
+    pub status: tag::Failed,
+    pub error: MarketplaceOperationFailure,
+}
+
+/// `MarketplaceOperation.PackageResult`, tagged by `status`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum MarketplaceOperationPackageResult {
+    Succeeded(MarketplaceOperationPackageResultSucceeded),
+    Failed(MarketplaceOperationPackageResultFailed),
+    /// A member this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for MarketplaceOperationPackageResult {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl MarketplaceOperationPackageResult {
+    pub fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        match raw.field("status").as_str() {
+            Some("succeeded") => raw.variant().map(Self::Succeeded),
+            Some("failed") => raw.variant().map(Self::Failed),
+            _ => raw.unknown().map(Self::Unknown),
+        }
+    }
+}
+
+impl MarketplaceOperationPackageResult {
+    /// The `status` tag, also of an unknown member.
+    pub fn tag(&self) -> &str {
+        match self {
+            Self::Succeeded(value) => value.status.as_str(),
+            Self::Failed(value) => value.status.as_str(),
+            Self::Unknown(value) => value.get("status").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+
+    /// The `key` field, also of an unknown member.
+    pub fn key(&self) -> &str {
+        match self {
+            Self::Succeeded(value) => value.key.as_str(),
+            Self::Failed(value) => value.key.as_str(),
+            Self::Unknown(value) => value.get("key").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationInfoQueued {
+    pub id: MarketplaceOperationID,
+    pub kind: MarketplaceOperationInfoQueuedKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcomes: Option<Vec<MarketplaceOperationPackageResult>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<String>>,
+    pub location: LocationRef,
+    pub version: i64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created_at: f64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub updated_at: f64,
+    pub status: tag::Queued,
+}
+
+literal_enum! {
+MarketplaceOperationInfoRunningPhase {
+    Starting => "starting",
+    CheckingSource => "checking-source",
+    Resolving => "resolving",
+    CheckingConflicts => "checking-conflicts",
+    Downloading => "downloading",
+    Materializing => "materializing",
+    Applying => "applying",
+    RefreshingConfig => "refreshing-config",
+}
+}
+
+literal_enum! {
+MarketplaceOperationProgressUnit {
+    Bytes => "bytes",
+    Objects => "objects",
+    Files => "files",
+    Packages => "packages",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationProgress {
+    pub completed: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
+    pub unit: MarketplaceOperationProgressUnit,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationInfoRunning {
+    pub id: MarketplaceOperationID,
+    pub kind: MarketplaceOperationInfoQueuedKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcomes: Option<Vec<MarketplaceOperationPackageResult>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<String>>,
+    pub location: LocationRef,
+    pub version: i64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created_at: f64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub updated_at: f64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub started_at: f64,
+    pub phase: MarketplaceOperationInfoRunningPhase,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<MarketplaceOperationProgress>,
+    pub status: tag::Running,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationInfoCancelling {
+    pub id: MarketplaceOperationID,
+    pub kind: MarketplaceOperationInfoQueuedKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcomes: Option<Vec<MarketplaceOperationPackageResult>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<String>>,
+    pub location: LocationRef,
+    pub version: i64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created_at: f64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub updated_at: f64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub started_at: f64,
+    pub phase: MarketplaceOperationInfoRunningPhase,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<MarketplaceOperationProgress>,
+    pub status: tag::Cancelling,
+}
+
+literal_enum! {
+MarketplacePlanResultTrueAction {
+    Install => "install",
+    Update => "update",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceConflict {
+    pub path: String,
+    pub current: serde_json::Value,
+    pub incoming: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplacePlanResultTrue {
+    pub ok: bool,
+    pub key: String,
+    pub action: MarketplacePlanResultTrueAction,
+    pub trust_warning: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires_confirmation: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+    pub conflicts: Vec<MarketplaceConflict>,
+    pub permissions: Vec<String>,
+    pub summary: String,
+}
+
+literal_enum! {
+MarketplacePlanResultFalseReason {
+    NotFound => "not_found",
+    Materialization => "materialization",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplacePlanResultFalse {
+    pub ok: bool,
+    pub reason: MarketplacePlanResultFalseReason,
+    pub message: String,
+}
+
+/// `MarketplacePlanResult`, tagged by `ok`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum MarketplacePlanResult {
+    True(MarketplacePlanResultTrue),
+    False(MarketplacePlanResultFalse),
+    /// A member this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for MarketplacePlanResult {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl MarketplacePlanResult {
+    pub fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        match raw.field("ok").as_bool() {
+            Some(true) => raw.variant().map(Self::True),
+            Some(false) => raw.variant().map(Self::False),
+            _ => raw.unknown().map(Self::Unknown),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connect_mcp: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<MarketplacePlanResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationInfoSucceeded {
+    pub id: MarketplaceOperationID,
+    pub kind: MarketplaceOperationInfoQueuedKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcomes: Option<Vec<MarketplaceOperationPackageResult>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<String>>,
+    pub location: LocationRef,
+    pub version: i64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created_at: f64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub updated_at: f64,
+    #[serde(default, serialize_with = "crate::ser::option_number", skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<f64>,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub finished_at: f64,
+    pub status: tag::Succeeded,
+    pub result: MarketplaceOperationResult,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationInfoFailed {
+    pub id: MarketplaceOperationID,
+    pub kind: MarketplaceOperationInfoQueuedKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcomes: Option<Vec<MarketplaceOperationPackageResult>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<String>>,
+    pub location: LocationRef,
+    pub version: i64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created_at: f64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub updated_at: f64,
+    #[serde(default, serialize_with = "crate::ser::option_number", skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<f64>,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub finished_at: f64,
+    pub status: tag::Failed,
+    pub error: MarketplaceOperationFailure,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationInfoCancelled {
+    pub id: MarketplaceOperationID,
+    pub kind: MarketplaceOperationInfoQueuedKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcomes: Option<Vec<MarketplaceOperationPackageResult>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<String>>,
+    pub location: LocationRef,
+    pub version: i64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created_at: f64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub updated_at: f64,
+    #[serde(default, serialize_with = "crate::ser::option_number", skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<f64>,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub finished_at: f64,
+    pub status: tag::Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationInfoInterrupted {
+    pub id: MarketplaceOperationID,
+    pub kind: MarketplaceOperationInfoQueuedKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcomes: Option<Vec<MarketplaceOperationPackageResult>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<String>>,
+    pub location: LocationRef,
+    pub version: i64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created_at: f64,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub updated_at: f64,
+    #[serde(default, serialize_with = "crate::ser::option_number", skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<f64>,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub finished_at: f64,
+    pub status: tag::Interrupted,
+}
+
+/// `MarketplaceOperation.Info`, tagged by `status`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum MarketplaceOperationInfo {
+    Queued(MarketplaceOperationInfoQueued),
+    Running(MarketplaceOperationInfoRunning),
+    Cancelling(MarketplaceOperationInfoCancelling),
+    Succeeded(MarketplaceOperationInfoSucceeded),
+    Failed(MarketplaceOperationInfoFailed),
+    Cancelled(MarketplaceOperationInfoCancelled),
+    Interrupted(MarketplaceOperationInfoInterrupted),
+    /// A member this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for MarketplaceOperationInfo {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl MarketplaceOperationInfo {
+    pub fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        match raw.field("status").as_str() {
+            Some("queued") => raw.variant().map(Self::Queued),
+            Some("running") => raw.variant().map(Self::Running),
+            Some("cancelling") => raw.variant().map(Self::Cancelling),
+            Some("succeeded") => raw.variant().map(Self::Succeeded),
+            Some("failed") => raw.variant().map(Self::Failed),
+            Some("cancelled") => raw.variant().map(Self::Cancelled),
+            Some("interrupted") => raw.variant().map(Self::Interrupted),
+            _ => raw.unknown().map(Self::Unknown),
+        }
+    }
+}
+
+impl MarketplaceOperationInfo {
+    /// The `status` tag, also of an unknown member.
+    pub fn tag(&self) -> &str {
+        match self {
+            Self::Queued(value) => value.status.as_str(),
+            Self::Running(value) => value.status.as_str(),
+            Self::Cancelling(value) => value.status.as_str(),
+            Self::Succeeded(value) => value.status.as_str(),
+            Self::Failed(value) => value.status.as_str(),
+            Self::Cancelled(value) => value.status.as_str(),
+            Self::Interrupted(value) => value.status.as_str(),
+            Self::Unknown(value) => value.get("status").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+
+    /// The `id` field, also of an unknown member.
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Queued(value) => value.id.as_str(),
+            Self::Running(value) => value.id.as_str(),
+            Self::Cancelling(value) => value.id.as_str(),
+            Self::Succeeded(value) => value.id.as_str(),
+            Self::Failed(value) => value.id.as_str(),
+            Self::Cancelled(value) => value.id.as_str(),
+            Self::Interrupted(value) => value.id.as_str(),
+            Self::Unknown(value) => value.get("id").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+
+    /// The `kind` field, of the members that have it.
+    pub fn kind(&self) -> Option<&MarketplaceOperationInfoQueuedKind> {
+        match self {
+            Self::Queued(value) => Some(&value.kind),
+            Self::Running(value) => Some(&value.kind),
+            Self::Cancelling(value) => Some(&value.kind),
+            Self::Succeeded(value) => Some(&value.kind),
+            Self::Failed(value) => Some(&value.kind),
+            Self::Cancelled(value) => Some(&value.kind),
+            Self::Interrupted(value) => Some(&value.kind),
+            Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `target` field, of the members that have it.
+    pub fn target(&self) -> Option<&str> {
+        match self {
+            Self::Queued(value) => value.target.as_deref(),
+            Self::Running(value) => value.target.as_deref(),
+            Self::Cancelling(value) => value.target.as_deref(),
+            Self::Succeeded(value) => value.target.as_deref(),
+            Self::Failed(value) => value.target.as_deref(),
+            Self::Cancelled(value) => value.target.as_deref(),
+            Self::Interrupted(value) => value.target.as_deref(),
+            Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `outcomes` field, of the members that have it.
+    pub fn outcomes(&self) -> Option<&[MarketplaceOperationPackageResult]> {
+        match self {
+            Self::Queued(value) => value.outcomes.as_deref(),
+            Self::Running(value) => value.outcomes.as_deref(),
+            Self::Cancelling(value) => value.outcomes.as_deref(),
+            Self::Succeeded(value) => value.outcomes.as_deref(),
+            Self::Failed(value) => value.outcomes.as_deref(),
+            Self::Cancelled(value) => value.outcomes.as_deref(),
+            Self::Interrupted(value) => value.outcomes.as_deref(),
+            Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `warnings` field, of the members that have it.
+    pub fn warnings(&self) -> Option<&[String]> {
+        match self {
+            Self::Queued(value) => value.warnings.as_deref(),
+            Self::Running(value) => value.warnings.as_deref(),
+            Self::Cancelling(value) => value.warnings.as_deref(),
+            Self::Succeeded(value) => value.warnings.as_deref(),
+            Self::Failed(value) => value.warnings.as_deref(),
+            Self::Cancelled(value) => value.warnings.as_deref(),
+            Self::Interrupted(value) => value.warnings.as_deref(),
+            Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `location` field, of the members that have it.
+    pub fn location(&self) -> Option<&LocationRef> {
+        match self {
+            Self::Queued(value) => Some(&value.location),
+            Self::Running(value) => Some(&value.location),
+            Self::Cancelling(value) => Some(&value.location),
+            Self::Succeeded(value) => Some(&value.location),
+            Self::Failed(value) => Some(&value.location),
+            Self::Cancelled(value) => Some(&value.location),
+            Self::Interrupted(value) => Some(&value.location),
+            Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `location.directory` field, also of an unknown member.
+    pub fn location_directory(&self) -> &str {
+        match self {
+            Self::Queued(value) => value.location.directory.as_str(),
+            Self::Running(value) => value.location.directory.as_str(),
+            Self::Cancelling(value) => value.location.directory.as_str(),
+            Self::Succeeded(value) => value.location.directory.as_str(),
+            Self::Failed(value) => value.location.directory.as_str(),
+            Self::Cancelled(value) => value.location.directory.as_str(),
+            Self::Interrupted(value) => value.location.directory.as_str(),
+            Self::Unknown(value) => {
+                value.pointer("/location/directory").and_then(serde_json::Value::as_str).unwrap_or_default()
+            }
+        }
+    }
+
+    /// The `location.workspaceID` field, of the members that have it.
+    pub fn location_workspace_id(&self) -> Option<&str> {
+        match self {
+            Self::Queued(value) => value.location.workspace_id.as_ref().map(WorkspaceID::as_str),
+            Self::Running(value) => value.location.workspace_id.as_ref().map(WorkspaceID::as_str),
+            Self::Cancelling(value) => value.location.workspace_id.as_ref().map(WorkspaceID::as_str),
+            Self::Succeeded(value) => value.location.workspace_id.as_ref().map(WorkspaceID::as_str),
+            Self::Failed(value) => value.location.workspace_id.as_ref().map(WorkspaceID::as_str),
+            Self::Cancelled(value) => value.location.workspace_id.as_ref().map(WorkspaceID::as_str),
+            Self::Interrupted(value) => value.location.workspace_id.as_ref().map(WorkspaceID::as_str),
+            Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `version` field, also of an unknown member.
+    pub fn version(&self) -> i64 {
+        match self {
+            Self::Queued(value) => value.version,
+            Self::Running(value) => value.version,
+            Self::Cancelling(value) => value.version,
+            Self::Succeeded(value) => value.version,
+            Self::Failed(value) => value.version,
+            Self::Cancelled(value) => value.version,
+            Self::Interrupted(value) => value.version,
+            Self::Unknown(value) => value.get("version").and_then(serde_json::Value::as_i64).unwrap_or_default(),
+        }
+    }
+
+    /// The `created_at` field, also of an unknown member.
+    pub fn created_at(&self) -> f64 {
+        match self {
+            Self::Queued(value) => value.created_at,
+            Self::Running(value) => value.created_at,
+            Self::Cancelling(value) => value.created_at,
+            Self::Succeeded(value) => value.created_at,
+            Self::Failed(value) => value.created_at,
+            Self::Cancelled(value) => value.created_at,
+            Self::Interrupted(value) => value.created_at,
+            Self::Unknown(value) => value.get("created_at").and_then(serde_json::Value::as_f64).unwrap_or_default(),
+        }
+    }
+
+    /// The `updated_at` field, also of an unknown member.
+    pub fn updated_at(&self) -> f64 {
+        match self {
+            Self::Queued(value) => value.updated_at,
+            Self::Running(value) => value.updated_at,
+            Self::Cancelling(value) => value.updated_at,
+            Self::Succeeded(value) => value.updated_at,
+            Self::Failed(value) => value.updated_at,
+            Self::Cancelled(value) => value.updated_at,
+            Self::Interrupted(value) => value.updated_at,
+            Self::Unknown(value) => value.get("updated_at").and_then(serde_json::Value::as_f64).unwrap_or_default(),
+        }
+    }
+
+    /// The `phase` field, of the members that have it.
+    pub fn phase(&self) -> Option<&MarketplaceOperationInfoRunningPhase> {
+        match self {
+            Self::Running(value) => Some(&value.phase),
+            Self::Cancelling(value) => Some(&value.phase),
+            Self::Queued(_)
+            | Self::Succeeded(_)
+            | Self::Failed(_)
+            | Self::Cancelled(_)
+            | Self::Interrupted(_)
+            | Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `progress` field, of the members that have it.
+    pub fn progress(&self) -> Option<&MarketplaceOperationProgress> {
+        match self {
+            Self::Running(value) => value.progress.as_ref(),
+            Self::Cancelling(value) => value.progress.as_ref(),
+            Self::Queued(_)
+            | Self::Succeeded(_)
+            | Self::Failed(_)
+            | Self::Cancelled(_)
+            | Self::Interrupted(_)
+            | Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `finished_at` field, of the members that have it.
+    pub fn finished_at(&self) -> Option<f64> {
+        match self {
+            Self::Succeeded(value) => Some(value.finished_at),
+            Self::Failed(value) => Some(value.finished_at),
+            Self::Cancelled(value) => Some(value.finished_at),
+            Self::Interrupted(value) => Some(value.finished_at),
+            Self::Queued(_) | Self::Running(_) | Self::Cancelling(_) | Self::Unknown(_) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationUpdatedData {
+    pub operation: MarketplaceOperationInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationUpdated {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<IndexMap<String, serde_json::Value>>,
+    pub r#type: tag::MarketplaceOperationUpdated,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: MarketplaceOperationUpdatedData,
+}
+
 literal_enum! {
 FilesystemChangedDataEvent {
     Add => "add",
@@ -10338,6 +10974,7 @@ pub enum V2Event {
     SessionRevertStaged(SessionRevertStaged),
     SessionRevertCleared(SessionRevertCleared),
     SessionRevertCommitted(SessionRevertCommitted),
+    MarketplaceOperationUpdated(MarketplaceOperationUpdated),
     FilesystemChanged(FilesystemChanged),
     ReferenceUpdated(ReferenceUpdated),
     PermissionAsked(PermissionAsked),
@@ -10461,6 +11098,7 @@ impl V2Event {
             Some("session.revert.staged") => raw.variant().map(Self::SessionRevertStaged),
             Some("session.revert.cleared") => raw.variant().map(Self::SessionRevertCleared),
             Some("session.revert.committed") => raw.variant().map(Self::SessionRevertCommitted),
+            Some("marketplace.operation.updated") => raw.variant().map(Self::MarketplaceOperationUpdated),
             Some("filesystem.changed") => raw.variant().map(Self::FilesystemChanged),
             Some("reference.updated") => raw.variant().map(Self::ReferenceUpdated),
             Some("permission.asked") => raw.variant().map(Self::PermissionAsked),
@@ -10580,6 +11218,7 @@ impl V2Event {
             Self::SessionRevertStaged(value) => value.r#type.as_str(),
             Self::SessionRevertCleared(value) => value.r#type.as_str(),
             Self::SessionRevertCommitted(value) => value.r#type.as_str(),
+            Self::MarketplaceOperationUpdated(value) => value.r#type.as_str(),
             Self::FilesystemChanged(value) => value.r#type.as_str(),
             Self::ReferenceUpdated(value) => value.r#type.as_str(),
             Self::PermissionAsked(value) => value.r#type.as_str(),
@@ -10697,6 +11336,7 @@ impl V2Event {
             Self::SessionRevertStaged(value) => value.id.as_str(),
             Self::SessionRevertCleared(value) => value.id.as_str(),
             Self::SessionRevertCommitted(value) => value.id.as_str(),
+            Self::MarketplaceOperationUpdated(value) => value.id.as_str(),
             Self::FilesystemChanged(value) => value.id.as_str(),
             Self::ReferenceUpdated(value) => value.id.as_str(),
             Self::PermissionAsked(value) => value.id.as_str(),
@@ -10814,6 +11454,7 @@ impl V2Event {
             Self::SessionRevertStaged(value) => Some(value.created),
             Self::SessionRevertCleared(value) => Some(value.created),
             Self::SessionRevertCommitted(value) => Some(value.created),
+            Self::MarketplaceOperationUpdated(value) => Some(value.created),
             Self::FilesystemChanged(value) => Some(value.created),
             Self::ReferenceUpdated(value) => Some(value.created),
             Self::PermissionAsked(value) => Some(value.created),
@@ -10930,6 +11571,7 @@ impl V2Event {
             Self::SessionRevertStaged(value) => value.metadata.as_ref(),
             Self::SessionRevertCleared(value) => value.metadata.as_ref(),
             Self::SessionRevertCommitted(value) => value.metadata.as_ref(),
+            Self::MarketplaceOperationUpdated(value) => value.metadata.as_ref(),
             Self::FilesystemChanged(value) => value.metadata.as_ref(),
             Self::ReferenceUpdated(value) => value.metadata.as_ref(),
             Self::PermissionAsked(value) => value.metadata.as_ref(),
@@ -11048,6 +11690,7 @@ impl V2Event {
             | Self::SessionToolInputDelta(_)
             | Self::SessionToolProgress(_)
             | Self::SessionCompactionDelta(_)
+            | Self::MarketplaceOperationUpdated(_)
             | Self::FilesystemChanged(_)
             | Self::ReferenceUpdated(_)
             | Self::PermissionAsked(_)
@@ -11165,6 +11808,7 @@ impl V2Event {
             | Self::SessionToolInputDelta(_)
             | Self::SessionToolProgress(_)
             | Self::SessionCompactionDelta(_)
+            | Self::MarketplaceOperationUpdated(_)
             | Self::FilesystemChanged(_)
             | Self::ReferenceUpdated(_)
             | Self::PermissionAsked(_)
@@ -11282,6 +11926,7 @@ impl V2Event {
             | Self::SessionToolInputDelta(_)
             | Self::SessionToolProgress(_)
             | Self::SessionCompactionDelta(_)
+            | Self::MarketplaceOperationUpdated(_)
             | Self::FilesystemChanged(_)
             | Self::ReferenceUpdated(_)
             | Self::PermissionAsked(_)
@@ -11400,6 +12045,7 @@ pub enum EventKind {
     SessionRevertStaged,
     SessionRevertCleared,
     SessionRevertCommitted,
+    MarketplaceOperationUpdated,
     FilesystemChanged,
     ReferenceUpdated,
     PermissionAsked,
@@ -11454,7 +12100,7 @@ pub enum EventKind {
 
 impl EventKind {
     /// How many kinds there are, `Unknown` included.
-    pub const COUNT: usize = 111;
+    pub const COUNT: usize = 112;
 
     /// The kind an event whose `type` is `tag` decodes to.
     pub fn from_tag(tag: &str) -> Self {
@@ -11520,6 +12166,7 @@ impl EventKind {
             "session.revert.staged" => Self::SessionRevertStaged,
             "session.revert.cleared" => Self::SessionRevertCleared,
             "session.revert.committed" => Self::SessionRevertCommitted,
+            "marketplace.operation.updated" => Self::MarketplaceOperationUpdated,
             "filesystem.changed" => Self::FilesystemChanged,
             "reference.updated" => Self::ReferenceUpdated,
             "permission.asked" => Self::PermissionAsked,
@@ -11644,6 +12291,7 @@ impl V2Event {
             Self::SessionRevertStaged(_) => EventKind::SessionRevertStaged,
             Self::SessionRevertCleared(_) => EventKind::SessionRevertCleared,
             Self::SessionRevertCommitted(_) => EventKind::SessionRevertCommitted,
+            Self::MarketplaceOperationUpdated(_) => EventKind::MarketplaceOperationUpdated,
             Self::FilesystemChanged(_) => EventKind::FilesystemChanged,
             Self::ReferenceUpdated(_) => EventKind::ReferenceUpdated,
             Self::PermissionAsked(_) => EventKind::PermissionAsked,
@@ -14954,6 +15602,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all_flags: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marketplace_operations: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub todo: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub media_blob: Option<bool>,
@@ -15180,6 +15830,824 @@ pub struct ExperimentalConfigUpdateInput {
     pub agents: Option<IndexMap<String, ExperimentalConfigUpdateInputAgentsValue>>,
     pub experimental: Option<ExperimentalConfigUpdateInputExperimental>,
 }
+
+/// Input of `Client::experimental_marketplace_snapshot`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceSnapshotInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+literal_enum! {
+MarketplaceSourceStatusStatus {
+    Checking => "checking",
+    Ready => "ready",
+    Failed => "failed",
+    Disabled => "disabled",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceSourceStatus {
+    pub id: String,
+    pub status: MarketplaceSourceStatusStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+literal_enum! {
+MarketplaceSourceTrust {
+    Official => "official",
+    Verified => "verified",
+    Community => "community",
+    Private => "private",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceSource {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trust: Option<MarketplaceSourceTrust>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+}
+
+literal_enum! {
+MarketplaceInstalledKind {
+    Plugin => "plugin",
+    Skill => "skill",
+    Agent => "agent",
+    Command => "command",
+    Mcp => "mcp",
+    Bundle => "bundle",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceInstalled {
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_trust: Option<MarketplaceSourceTrust>,
+    pub catalog: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_name: Option<String>,
+    pub item: String,
+    pub name: String,
+    pub kind: MarketplaceInstalledKind,
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publisher: Option<String>,
+    pub fingerprint: String,
+    pub installed_at: String,
+    pub updated_at: String,
+    pub snapshot: serde_json::Value,
+    pub plan: serde_json::Value,
+    pub materialized_plan: serde_json::Value,
+    pub active_plan: serde_json::Value,
+    pub receipt: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled_skills: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled_mcp: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub materialized_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_digests: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sources: Option<Vec<MarketplaceSource>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<IndexMap<String, MarketplaceInstalled>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceItemPublisher {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceItemIcon {
+    #[serde(rename = "src-light")]
+    pub src_light: String,
+    #[serde(rename = "src-dark", default, skip_serializing_if = "Option::is_none")]
+    pub src_dark: Option<String>,
+}
+
+literal_enum! {
+MarketplaceItemInstallForeignFormat {
+    Claude => "claude",
+    Copilot => "copilot",
+    Codex => "codex",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceItemInstallForeign {
+    pub format: MarketplaceItemInstallForeignFormat,
+    pub catalog_url: String,
+    pub entry: IndexMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum MarketplaceItemInstallPluginsItem {
+    String(String),
+    Array((String, IndexMap<String, serde_json::Value>)),
+    /// A shape this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for MarketplaceItemInstallPluginsItem {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl MarketplaceItemInstallPluginsItem {
+    fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::String(member));
+        }
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::Array(member));
+        }
+        raw.unknown().map(Self::Unknown)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceItemInstallSkillsItemsItem {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<IndexMap<String, String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceItemInstallSkills {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paths: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub urls: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<MarketplaceItemInstallSkillsItemsItem>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceItemInstall {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreign: Option<MarketplaceItemInstallForeign>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugins: Option<Vec<MarketplaceItemInstallPluginsItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<MarketplaceItemInstallSkills>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<IndexMap<String, IndexMap<String, serde_json::Value>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commands: Option<IndexMap<String, IndexMap<String, serde_json::Value>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp: Option<IndexMap<String, IndexMap<String, serde_json::Value>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceItem {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub kind: MarketplaceInstalledKind,
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publisher: Option<MarketplaceItemPublisher>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub homepage: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub featured: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<MarketplaceItemIcon>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brand_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires_restart: Option<bool>,
+    pub install: MarketplaceItemInstall,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceCatalog {
+    pub schema: String,
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub items: Vec<MarketplaceItem>,
+}
+
+literal_enum! {
+MarketplaceListingStatus {
+    Available => "available",
+    Installed => "installed",
+    Update => "update",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceListingInstalledComponentsSkillsItem {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceListingInstalledComponents {
+    pub skills: Vec<MarketplaceListingInstalledComponentsSkillsItem>,
+    pub mcp: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceListing {
+    pub key: String,
+    pub source: MarketplaceSource,
+    pub catalog: MarketplaceCatalog,
+    pub item: MarketplaceItem,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<MarketplaceListingStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orphaned: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed_components: Option<MarketplaceListingInstalledComponents>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_digest: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceLoadError {
+    pub source: MarketplaceSource,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceCacheSummary {
+    pub root: String,
+    pub objects: i64,
+    pub total_bytes: i64,
+    pub fetch_entries: i64,
+    pub materializations: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_status: Option<Vec<MarketplaceSourceStatus>>,
+    pub state: MarketplaceState,
+    pub listings: Vec<MarketplaceListing>,
+    pub errors: Vec<MarketplaceLoadError>,
+    pub cache: MarketplaceCacheSummary,
+}
+
+/// Output of `Client::experimental_marketplace_snapshot`.
+pub type ExperimentalMarketplaceSnapshotOutput = MarketplaceView;
+
+string_type!(MarketplaceOperationRequestID, "`MarketplaceOperation.RequestID`");
+
+literal_enum! {
+MarketplaceOperationCommandSourceAddTrust {
+    Community => "community",
+    Private => "private",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationCommandSourceAdd {
+    pub kind: tag::SourceAdd,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trust: Option<MarketplaceOperationCommandSourceAddTrust>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<IndexMap<String, String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationCommandSourceRemove {
+    pub kind: tag::SourceRemove,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationCommandSourceToggle {
+    pub kind: tag::SourceToggle,
+    pub id: String,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationCommandRefresh {
+    pub kind: tag::Refresh,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationCommandPrepareInstall {
+    pub kind: tag::PrepareInstall,
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apply_if_ready: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationCommandInstall {
+    pub kind: tag::Install,
+    pub key: String,
+    pub expected_fingerprint: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub force: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept_untrusted: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationCommandUninstall {
+    pub kind: tag::Uninstall,
+    pub key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationCommandUpdateAll {
+    pub kind: tag::UpdateAll,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub force: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept_untrusted: Option<bool>,
+}
+
+literal_enum! {
+MarketplaceOperationCommandToggleComponent {
+    Package => "package",
+    Skill => "skill",
+    Mcp => "mcp",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceOperationCommandToggle {
+    pub kind: tag::Toggle,
+    pub key: String,
+    pub component: MarketplaceOperationCommandToggleComponent,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceOperationCommandPrune {
+    pub kind: tag::Prune,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_age_days: Option<i64>,
+}
+
+/// `MarketplaceOperation.Command`, tagged by `kind`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum MarketplaceOperationCommand {
+    SourceAdd(MarketplaceOperationCommandSourceAdd),
+    SourceRemove(MarketplaceOperationCommandSourceRemove),
+    SourceToggle(MarketplaceOperationCommandSourceToggle),
+    Refresh(MarketplaceOperationCommandRefresh),
+    PrepareInstall(MarketplaceOperationCommandPrepareInstall),
+    Install(MarketplaceOperationCommandInstall),
+    Uninstall(MarketplaceOperationCommandUninstall),
+    UpdateAll(MarketplaceOperationCommandUpdateAll),
+    Toggle(MarketplaceOperationCommandToggle),
+    Prune(MarketplaceOperationCommandPrune),
+    /// A member this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for MarketplaceOperationCommand {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl MarketplaceOperationCommand {
+    pub fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        match raw.field("kind").as_str() {
+            Some("source-add") => raw.variant().map(Self::SourceAdd),
+            Some("source-remove") => raw.variant().map(Self::SourceRemove),
+            Some("source-toggle") => raw.variant().map(Self::SourceToggle),
+            Some("refresh") => raw.variant().map(Self::Refresh),
+            Some("prepare-install") => raw.variant().map(Self::PrepareInstall),
+            Some("install") => raw.variant().map(Self::Install),
+            Some("uninstall") => raw.variant().map(Self::Uninstall),
+            Some("update-all") => raw.variant().map(Self::UpdateAll),
+            Some("toggle") => raw.variant().map(Self::Toggle),
+            Some("prune") => raw.variant().map(Self::Prune),
+            _ => raw.unknown().map(Self::Unknown),
+        }
+    }
+}
+
+impl MarketplaceOperationCommand {
+    /// The `kind` tag, also of an unknown member.
+    pub fn tag(&self) -> &str {
+        match self {
+            Self::SourceAdd(value) => value.kind.as_str(),
+            Self::SourceRemove(value) => value.kind.as_str(),
+            Self::SourceToggle(value) => value.kind.as_str(),
+            Self::Refresh(value) => value.kind.as_str(),
+            Self::PrepareInstall(value) => value.kind.as_str(),
+            Self::Install(value) => value.kind.as_str(),
+            Self::Uninstall(value) => value.kind.as_str(),
+            Self::UpdateAll(value) => value.kind.as_str(),
+            Self::Toggle(value) => value.kind.as_str(),
+            Self::Prune(value) => value.kind.as_str(),
+            Self::Unknown(value) => value.get("kind").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+
+    /// The `enabled` field, of the members that have it.
+    pub fn enabled(&self) -> Option<bool> {
+        match self {
+            Self::SourceToggle(value) => Some(value.enabled),
+            Self::Toggle(value) => Some(value.enabled),
+            Self::SourceAdd(_)
+            | Self::SourceRemove(_)
+            | Self::Refresh(_)
+            | Self::PrepareInstall(_)
+            | Self::Install(_)
+            | Self::Uninstall(_)
+            | Self::UpdateAll(_)
+            | Self::Prune(_)
+            | Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `key` field, of the members that have it.
+    pub fn key(&self) -> Option<&str> {
+        match self {
+            Self::PrepareInstall(value) => Some(value.key.as_str()),
+            Self::Install(value) => Some(value.key.as_str()),
+            Self::Uninstall(value) => Some(value.key.as_str()),
+            Self::Toggle(value) => Some(value.key.as_str()),
+            Self::SourceAdd(_)
+            | Self::SourceRemove(_)
+            | Self::SourceToggle(_)
+            | Self::Refresh(_)
+            | Self::UpdateAll(_)
+            | Self::Prune(_)
+            | Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `force` field, of the members that have it.
+    pub fn force(&self) -> Option<bool> {
+        match self {
+            Self::Install(value) => value.force,
+            Self::UpdateAll(value) => value.force,
+            Self::SourceAdd(_)
+            | Self::SourceRemove(_)
+            | Self::SourceToggle(_)
+            | Self::Refresh(_)
+            | Self::PrepareInstall(_)
+            | Self::Uninstall(_)
+            | Self::Toggle(_)
+            | Self::Prune(_)
+            | Self::Unknown(_) => None,
+        }
+    }
+
+    /// The `accept_untrusted` field, of the members that have it.
+    pub fn accept_untrusted(&self) -> Option<bool> {
+        match self {
+            Self::Install(value) => value.accept_untrusted,
+            Self::UpdateAll(value) => value.accept_untrusted,
+            Self::SourceAdd(_)
+            | Self::SourceRemove(_)
+            | Self::SourceToggle(_)
+            | Self::Refresh(_)
+            | Self::PrepareInstall(_)
+            | Self::Uninstall(_)
+            | Self::Toggle(_)
+            | Self::Prune(_)
+            | Self::Unknown(_) => None,
+        }
+    }
+}
+
+/// Input of `Client::experimental_marketplace_operations_create`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalMarketplaceOperationsCreateInput {
+    pub location: Option<LocationQueryInput>,
+    pub request_id: MarketplaceOperationRequestID,
+    pub command: MarketplaceOperationCommand,
+}
+
+/// Output of `Client::experimental_marketplace_operations_create`.
+pub type ExperimentalMarketplaceOperationsCreateOutput = MarketplaceOperationInfo;
+
+/// Input of `Client::experimental_marketplace_operations_list`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceOperationsListInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+/// Output of `Client::experimental_marketplace_operations_list`.
+pub type ExperimentalMarketplaceOperationsListOutput = Vec<MarketplaceOperationInfo>;
+
+/// Input of `Client::experimental_marketplace_operations_get`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceOperationsGetInput {
+    pub id: MarketplaceOperationID,
+    pub location: Option<LocationQueryInput>,
+}
+
+/// Output of `Client::experimental_marketplace_operations_get`.
+pub type ExperimentalMarketplaceOperationsGetOutput = MarketplaceOperationInfo;
+
+/// Input of `Client::experimental_marketplace_operations_cancel`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceOperationsCancelInput {
+    pub id: MarketplaceOperationID,
+    pub location: Option<LocationQueryInput>,
+}
+
+/// Output of `Client::experimental_marketplace_operations_cancel`.
+pub type ExperimentalMarketplaceOperationsCancelOutput = MarketplaceOperationInfo;
+
+/// Input of `Client::experimental_marketplace_get`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceGetInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+/// Output of `Client::experimental_marketplace_get`.
+pub type ExperimentalMarketplaceGetOutput = MarketplaceView;
+
+/// Input of `Client::experimental_marketplace_refresh`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceRefreshInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+/// Output of `Client::experimental_marketplace_refresh`.
+pub type ExperimentalMarketplaceRefreshOutput = MarketplaceView;
+
+/// Input of `Client::experimental_marketplace_plan`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplacePlanInput {
+    pub location: Option<LocationQueryInput>,
+    pub key: String,
+}
+
+/// Output of `Client::experimental_marketplace_plan`.
+pub type ExperimentalMarketplacePlanOutput = MarketplacePlanResult;
+
+/// Input of `Client::experimental_marketplace_install`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceInstallInput {
+    pub location: Option<LocationQueryInput>,
+    pub key: String,
+    pub expected_revision: i64,
+    pub expected_fingerprint: Option<String>,
+    pub force: Option<bool>,
+    pub accept_untrusted: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceMutationResultTrue {
+    pub ok: bool,
+    pub changed: bool,
+    pub view: MarketplaceView,
+    pub connect_mcp: Vec<String>,
+    pub preserved: Vec<String>,
+}
+
+literal_enum! {
+MarketplaceMutationResultFalseReason {
+    Conflict => "conflict",
+    Revision => "revision",
+    Trust => "trust",
+    NotFound => "not_found",
+    Materialization => "materialization",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarketplaceMutationResultFalse {
+    pub ok: bool,
+    pub reason: MarketplaceMutationResultFalseReason,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflicts: Option<Vec<MarketplaceConflict>>,
+}
+
+/// `MarketplaceMutationResult`, tagged by `ok`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum MarketplaceMutationResult {
+    True(MarketplaceMutationResultTrue),
+    False(MarketplaceMutationResultFalse),
+    /// A member this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for MarketplaceMutationResult {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl MarketplaceMutationResult {
+    pub fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        match raw.field("ok").as_bool() {
+            Some(true) => raw.variant().map(Self::True),
+            Some(false) => raw.variant().map(Self::False),
+            _ => raw.unknown().map(Self::Unknown),
+        }
+    }
+}
+
+/// Output of `Client::experimental_marketplace_install`.
+pub type ExperimentalMarketplaceInstallOutput = MarketplaceMutationResult;
+
+/// Input of `Client::experimental_marketplace_update_all`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceUpdateAllInput {
+    pub location: Option<LocationQueryInput>,
+    pub expected_revision: i64,
+    pub force: Option<bool>,
+    pub accept_untrusted: Option<bool>,
+}
+
+/// Output of `Client::experimental_marketplace_update_all`.
+pub type ExperimentalMarketplaceUpdateAllOutput = MarketplaceMutationResult;
+
+/// Input of `Client::experimental_marketplace_uninstall`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceUninstallInput {
+    pub key: String,
+    pub location: Option<LocationQueryInput>,
+    pub expected_revision: i64,
+}
+
+/// Output of `Client::experimental_marketplace_uninstall`.
+pub type ExperimentalMarketplaceUninstallOutput = MarketplaceMutationResult;
+
+/// Input of `Client::experimental_marketplace_toggle`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalMarketplaceToggleInput {
+    pub key: String,
+    pub location: Option<LocationQueryInput>,
+    pub expected_revision: i64,
+    pub component: MarketplaceOperationCommandToggleComponent,
+    pub id: Option<String>,
+    pub enabled: bool,
+}
+
+/// Output of `Client::experimental_marketplace_toggle`.
+pub type ExperimentalMarketplaceToggleOutput = MarketplaceMutationResult;
+
+/// Input of `Client::experimental_marketplace_source_add`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceSourceAddInput {
+    pub location: Option<LocationQueryInput>,
+    pub expected_revision: i64,
+    pub url: String,
+    pub name: Option<String>,
+    pub trust: Option<MarketplaceOperationCommandSourceAddTrust>,
+    pub headers: Option<IndexMap<String, String>>,
+}
+
+/// Output of `Client::experimental_marketplace_source_add`.
+pub type ExperimentalMarketplaceSourceAddOutput = MarketplaceMutationResult;
+
+/// Input of `Client::experimental_marketplace_source_toggle`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceSourceToggleInput {
+    pub id: String,
+    pub location: Option<LocationQueryInput>,
+    pub expected_revision: i64,
+    pub enabled: bool,
+}
+
+/// Output of `Client::experimental_marketplace_source_toggle`.
+pub type ExperimentalMarketplaceSourceToggleOutput = MarketplaceMutationResult;
+
+/// Input of `Client::experimental_marketplace_source_remove`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceSourceRemoveInput {
+    pub id: String,
+    pub location: Option<LocationQueryInput>,
+    pub expected_revision: i64,
+}
+
+/// Output of `Client::experimental_marketplace_source_remove`.
+pub type ExperimentalMarketplaceSourceRemoveOutput = MarketplaceMutationResult;
+
+/// Input of `Client::experimental_marketplace_profile_export`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceProfileExportInput {
+    pub location: Option<LocationQueryInput>,
+    pub name: Option<String>,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceProfileSourcesItem {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trust: Option<MarketplaceSourceTrust>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceProfilePackagesItemComponents {
+    pub skills: IndexMap<String, bool>,
+    pub mcp: IndexMap<String, bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceProfilePackagesItem {
+    pub key: String,
+    pub source: String,
+    pub catalog: String,
+    pub item: String,
+    pub name: String,
+    pub kind: String,
+    pub version: String,
+    pub enabled: bool,
+    pub components: MarketplaceProfilePackagesItemComponents,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MarketplaceProfile {
+    pub schema: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub generated_at: String,
+    pub sources: Vec<MarketplaceProfileSourcesItem>,
+    pub packages: Vec<MarketplaceProfilePackagesItem>,
+}
+
+/// Output of `Client::experimental_marketplace_profile_export`.
+pub type ExperimentalMarketplaceProfileExportOutput = MarketplaceProfile;
+
+/// Input of `Client::experimental_marketplace_cache_prune`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalMarketplaceCachePruneInput {
+    pub location: Option<LocationQueryInput>,
+    pub max_age_days: Option<i64>,
+}
+
+/// Output of `Client::experimental_marketplace_cache_prune`.
+pub type ExperimentalMarketplaceCachePruneOutput = MarketplaceCacheSummary;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct InvalidRequestError {
@@ -15983,7 +17451,7 @@ pub mod tag {
         Active = "active", AgentSwitched = "agent-switched", AgentUpdated = "agent.updated", Answered = "answered",
         ArtifactUpdated = "artifact.updated", Assistant = "assistant", At = "at", Audio = "audio", Before = "before",
         Blob = "blob", Boolean = "boolean", Builtin = "builtin", Busy = "busy", Cancelled = "cancelled",
-        Choice = "choice", Code = "code", Codemode = "codemode", Command = "command",
+        Cancelling = "cancelling", Choice = "choice", Code = "code", Codemode = "codemode", Command = "command",
         CommandUpdated = "command.updated", Compaction = "compaction", Complete = "complete", Completed = "completed",
         ConfigUpdated = "config.updated", Connected = "connected", Credential = "credential",
         CredentialSwitched = "credential.switched", CredentialUpdated = "credential.updated", Cron = "cron",
@@ -15995,28 +17463,30 @@ pub mod tag {
         Expired = "expired", External = "external", Failed = "failed", File = "file",
         FilesystemChanged = "filesystem.changed", FormCancelled = "form.cancelled", FormCreated = "form.created",
         FormReplied = "form.replied", Git = "git", Idle = "idle", Image = "image", Incompatible = "incompatible",
-        Inline = "inline", InstallationUpdateAvailable = "installation.update-available",
+        Inline = "inline", Install = "install", InstallationUpdateAvailable = "installation.update-available",
         InstallationUpdated = "installation.updated", Integer = "integer", IntegrationUpdated = "integration.updated",
-        Iroh = "iroh", Json = "json", Key = "key", Local = "local", LocationShutdown = "location.shutdown",
-        LocationSwitched = "location-switched", LogSynced = "log.synced", McpResourcesChanged = "mcp.resources.changed",
+        Interrupted = "interrupted", Iroh = "iroh", Json = "json", Key = "key", Local = "local",
+        LocationShutdown = "location.shutdown", LocationSwitched = "location-switched", LogSynced = "log.synced",
+        MarketplaceOperationUpdated = "marketplace.operation.updated", McpResourcesChanged = "mcp.resources.changed",
         McpStatusChanged = "mcp.status.changed", ModelSwitched = "model-switched", ModelUpdated = "model.updated",
         ModelsDevRefreshed = "models-dev.refreshed", Move = "move", Multiselect = "multiselect", Native = "native",
         NeedsAuth = "needs_auth", None = "none", Number = "number", Oauth = "oauth", Offline = "offline", Oidc = "oidc",
         Online = "online", Package = "package", Pending = "pending", PermissionAsked = "permission.asked",
         PermissionReplied = "permission.replied", PersistentPtyAdded = "persistent-pty.added",
         PersistentPtyRemoved = "persistent-pty.removed", PersistentPtyUpdated = "persistent-pty.updated",
-        PluginUpdated = "plugin.updated", Predicate = "predicate", ProjectUpdated = "project.updated",
-        Prompt = "prompt", ProtocolError = "protocol-error", ProtocolMismatch = "protocol-mismatch",
-        ProviderUpdated = "provider.updated", PtyCreated = "pty.created", PtyDeleted = "pty.deleted",
-        PtyExited = "pty.exited", PtyUpdated = "pty.updated", Reasoning = "reasoning",
-        ReferenceUpdated = "reference.updated", Remote = "remote", Retry = "retry", Running = "running",
-        Score = "score", Sdk = "sdk", ServerConnected = "server.connected",
-        SessionAgentSelected = "session.agent.selected", SessionArchived = "session.archived",
-        SessionAssetAdded = "session.asset.added", SessionAssetRemoved = "session.asset.removed",
-        SessionAssetUpdated = "session.asset.updated", SessionCompactionDelta = "session.compaction.delta",
-        SessionCompactionEnded = "session.compaction.ended", SessionCompactionFailed = "session.compaction.failed",
-        SessionCompactionStarted = "session.compaction.started", SessionCreated = "session.created",
-        SessionDeleted = "session.deleted", SessionExecutionFailed = "session.execution.failed",
+        PluginUpdated = "plugin.updated", Predicate = "predicate", PrepareInstall = "prepare-install",
+        ProjectUpdated = "project.updated", Prompt = "prompt", ProtocolError = "protocol-error",
+        ProtocolMismatch = "protocol-mismatch", ProviderUpdated = "provider.updated", Prune = "prune",
+        PtyCreated = "pty.created", PtyDeleted = "pty.deleted", PtyExited = "pty.exited", PtyUpdated = "pty.updated",
+        Queued = "queued", Reasoning = "reasoning", ReferenceUpdated = "reference.updated", Refresh = "refresh",
+        Remote = "remote", Retry = "retry", Running = "running", Score = "score", Sdk = "sdk",
+        ServerConnected = "server.connected", SessionAgentSelected = "session.agent.selected",
+        SessionArchived = "session.archived", SessionAssetAdded = "session.asset.added",
+        SessionAssetRemoved = "session.asset.removed", SessionAssetUpdated = "session.asset.updated",
+        SessionCompactionDelta = "session.compaction.delta", SessionCompactionEnded = "session.compaction.ended",
+        SessionCompactionFailed = "session.compaction.failed", SessionCompactionStarted = "session.compaction.started",
+        SessionCreated = "session.created", SessionDeleted = "session.deleted",
+        SessionExecutionFailed = "session.execution.failed",
         SessionExecutionInterrupted = "session.execution.interrupted",
         SessionExecutionStarted = "session.execution.started",
         SessionExecutionSucceeded = "session.execution.succeeded", SessionForked = "session.forked",
@@ -16045,11 +17515,13 @@ pub mod tag {
         SessionUsageRecorded = "session.usage.recorded", SessionUsageUpdated = "session.usage.updated",
         SessionViewed = "session.viewed", Shell = "shell", ShellCreated = "shell.created",
         ShellDeleted = "shell.deleted", ShellExited = "shell.exited", Skill = "skill", SkillUpdated = "skill.updated",
-        Snapshot = "snapshot", Streaming = "streaming", String = "string", Subagent = "subagent", Summary = "summary",
-        Synthetic = "synthetic", System = "system", Text = "text", Through = "through", Tool = "tool",
-        TuiCommandExecute = "tui.command.execute", TuiPromptAppend = "tui.prompt.append",
-        TuiSessionSelect = "tui.session.select", TuiToastShow = "tui.toast.show", Unpaired = "unpaired", Uri = "uri",
-        Url = "url", User = "user", VcsBranchUpdated = "vcs.branch.updated", Video = "video", Webrtc = "webrtc",
+        Snapshot = "snapshot", SourceAdd = "source-add", SourceRemove = "source-remove", SourceToggle = "source-toggle",
+        Streaming = "streaming", String = "string", Subagent = "subagent", Succeeded = "succeeded", Summary = "summary",
+        Synthetic = "synthetic", System = "system", Text = "text", Through = "through", Toggle = "toggle",
+        Tool = "tool", TuiCommandExecute = "tui.command.execute", TuiPromptAppend = "tui.prompt.append",
+        TuiSessionSelect = "tui.session.select", TuiToastShow = "tui.toast.show", Uninstall = "uninstall",
+        Unpaired = "unpaired", UpdateAll = "update-all", Uri = "uri", Url = "url", User = "user",
+        VcsBranchUpdated = "vcs.branch.updated", Video = "video", Webrtc = "webrtc",
         WebsearchUpdated = "websearch.updated", Websocket = "websocket", WorktreeResolved = "worktree.resolved",
         WorktreeUpdated = "worktree.updated",
     }

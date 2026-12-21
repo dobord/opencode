@@ -2601,6 +2601,284 @@ pub fn experimental_config_update(input: &ExperimentalConfigUpdateInput) -> Call
     call
 }
 
+/// `GET /api/experimental/marketplace/snapshot` (`snapshot`)
+pub fn experimental_marketplace_snapshot(
+    input: &ExperimentalMarketplaceSnapshotInput,
+) -> Call<ExperimentalMarketplaceSnapshotOutput> {
+    let mut call =
+        Call::new("GET", "/api/experimental/marketplace/snapshot".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/marketplace/operations` (`operations.create`)
+pub fn experimental_marketplace_operations_create(
+    input: &ExperimentalMarketplaceOperationsCreateInput,
+) -> Call<ExperimentalMarketplaceOperationsCreateOutput> {
+    let mut call = Call::new(
+        "POST",
+        "/api/experimental/marketplace/operations".to_owned(),
+        Reply::Json,
+        202,
+        &[400, 401, 404, 409, 503],
+    );
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("request_id", &input.request_id);
+    call.field("command", &input.command);
+    call
+}
+
+/// `GET /api/experimental/marketplace/operations` (`operations.list`)
+pub fn experimental_marketplace_operations_list(
+    input: &ExperimentalMarketplaceOperationsListInput,
+) -> Call<ExperimentalMarketplaceOperationsListOutput> {
+    let mut call = Call::new(
+        "GET",
+        "/api/experimental/marketplace/operations".to_owned(),
+        Reply::Json,
+        200,
+        &[400, 401, 404, 503],
+    );
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `GET /api/experimental/marketplace/operations/:id` (`operations.get`)
+pub fn experimental_marketplace_operations_get(
+    input: &ExperimentalMarketplaceOperationsGetInput,
+) -> Call<ExperimentalMarketplaceOperationsGetOutput> {
+    let mut call = Call::new("GET", String::new(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.path = format!("/api/experimental/marketplace/operations/{}", call.param(&input.id));
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/marketplace/operations/:id/cancel` (`operations.cancel`)
+pub fn experimental_marketplace_operations_cancel(
+    input: &ExperimentalMarketplaceOperationsCancelInput,
+) -> Call<ExperimentalMarketplaceOperationsCancelOutput> {
+    let mut call = Call::new("POST", String::new(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.path = format!("/api/experimental/marketplace/operations/{}/cancel", call.param(&input.id));
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `GET /api/experimental/marketplace` (`get`)
+pub fn experimental_marketplace_get(input: &ExperimentalMarketplaceGetInput) -> Call<ExperimentalMarketplaceGetOutput> {
+    let mut call = Call::new("GET", "/api/experimental/marketplace".to_owned(), Reply::Json, 200, &[400, 401, 404]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/marketplace/refresh` (`refresh`)
+pub fn experimental_marketplace_refresh(
+    input: &ExperimentalMarketplaceRefreshInput,
+) -> Call<ExperimentalMarketplaceRefreshOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/marketplace/refresh".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/marketplace/plan` (`plan`)
+pub fn experimental_marketplace_plan(
+    input: &ExperimentalMarketplacePlanInput,
+) -> Call<ExperimentalMarketplacePlanOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/marketplace/plan".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("key", &input.key);
+    call
+}
+
+/// `POST /api/experimental/marketplace/install` (`install`)
+pub fn experimental_marketplace_install(
+    input: &ExperimentalMarketplaceInstallInput,
+) -> Call<ExperimentalMarketplaceInstallOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/marketplace/install".to_owned(), Reply::Json, 200, &[400, 401, 404]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("key", &input.key);
+    call.field("expected_revision", &input.expected_revision);
+    if let Some(value) = &input.expected_fingerprint {
+        call.field("expected_fingerprint", value);
+    }
+    if let Some(value) = &input.force {
+        call.field("force", value);
+    }
+    if let Some(value) = &input.accept_untrusted {
+        call.field("accept_untrusted", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/marketplace/update-all` (`updateAll`)
+pub fn experimental_marketplace_update_all(
+    input: &ExperimentalMarketplaceUpdateAllInput,
+) -> Call<ExperimentalMarketplaceUpdateAllOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/marketplace/update-all".to_owned(), Reply::Json, 200, &[400, 401, 404]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("expected_revision", &input.expected_revision);
+    if let Some(value) = &input.force {
+        call.field("force", value);
+    }
+    if let Some(value) = &input.accept_untrusted {
+        call.field("accept_untrusted", value);
+    }
+    call
+}
+
+/// `DELETE /api/experimental/marketplace/install/:key` (`uninstall`)
+pub fn experimental_marketplace_uninstall(
+    input: &ExperimentalMarketplaceUninstallInput,
+) -> Call<ExperimentalMarketplaceUninstallOutput> {
+    let mut call = Call::new("DELETE", String::new(), Reply::Json, 200, &[400, 401, 404]);
+    call.path = format!("/api/experimental/marketplace/install/{}", call.param(&input.key));
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("expected_revision", &input.expected_revision);
+    call
+}
+
+/// `PATCH /api/experimental/marketplace/install/:key` (`toggle`)
+pub fn experimental_marketplace_toggle(
+    input: &ExperimentalMarketplaceToggleInput,
+) -> Call<ExperimentalMarketplaceToggleOutput> {
+    let mut call = Call::new("PATCH", String::new(), Reply::Json, 200, &[400, 401, 404]);
+    call.path = format!("/api/experimental/marketplace/install/{}", call.param(&input.key));
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("expected_revision", &input.expected_revision);
+    call.field("component", &input.component);
+    if let Some(value) = &input.id {
+        call.field("id", value);
+    }
+    call.field("enabled", &input.enabled);
+    call
+}
+
+/// `POST /api/experimental/marketplace/source` (`sourceAdd`)
+pub fn experimental_marketplace_source_add(
+    input: &ExperimentalMarketplaceSourceAddInput,
+) -> Call<ExperimentalMarketplaceSourceAddOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/marketplace/source".to_owned(), Reply::Json, 200, &[400, 401, 404]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("expected_revision", &input.expected_revision);
+    call.field("url", &input.url);
+    if let Some(value) = &input.name {
+        call.field("name", value);
+    }
+    if let Some(value) = &input.trust {
+        call.field("trust", value);
+    }
+    if let Some(value) = &input.headers {
+        call.field("headers", value);
+    }
+    call
+}
+
+/// `PATCH /api/experimental/marketplace/source/:id` (`sourceToggle`)
+pub fn experimental_marketplace_source_toggle(
+    input: &ExperimentalMarketplaceSourceToggleInput,
+) -> Call<ExperimentalMarketplaceSourceToggleOutput> {
+    let mut call = Call::new("PATCH", String::new(), Reply::Json, 200, &[400, 401, 404]);
+    call.path = format!("/api/experimental/marketplace/source/{}", call.param(&input.id));
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("expected_revision", &input.expected_revision);
+    call.field("enabled", &input.enabled);
+    call
+}
+
+/// `DELETE /api/experimental/marketplace/source/:id` (`sourceRemove`)
+pub fn experimental_marketplace_source_remove(
+    input: &ExperimentalMarketplaceSourceRemoveInput,
+) -> Call<ExperimentalMarketplaceSourceRemoveOutput> {
+    let mut call = Call::new("DELETE", String::new(), Reply::Json, 200, &[400, 401, 404]);
+    call.path = format!("/api/experimental/marketplace/source/{}", call.param(&input.id));
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call.field("expected_revision", &input.expected_revision);
+    call
+}
+
+/// `POST /api/experimental/marketplace/profile` (`profileExport`)
+pub fn experimental_marketplace_profile_export(
+    input: &ExperimentalMarketplaceProfileExportInput,
+) -> Call<ExperimentalMarketplaceProfileExportOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/marketplace/profile".to_owned(), Reply::Json, 200, &[400, 401, 404]);
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    if let Some(value) = &input.name {
+        call.field("name", value);
+    }
+    if let Some(value) = &input.description {
+        call.field("description", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/marketplace/cache/prune` (`cachePrune`)
+pub fn experimental_marketplace_cache_prune(
+    input: &ExperimentalMarketplaceCachePruneInput,
+) -> Call<ExperimentalMarketplaceCachePruneOutput> {
+    let mut call = Call::new(
+        "POST",
+        "/api/experimental/marketplace/cache/prune".to_owned(),
+        Reply::Json,
+        200,
+        &[400, 401, 404, 503],
+    );
+    call.object();
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    if let Some(value) = &input.max_age_days {
+        call.field("max_age_days", value);
+    }
+    call
+}
+
 /// Builds a request from its operation name and JSON input, or returns `None` for an unknown operation.
 #[cfg(feature = "probe")]
 pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_json::Value>, String>> {
@@ -3906,6 +4184,139 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 shell: field(input, "shell")?,
                 agents: field(input, "agents")?,
                 experimental: field(input, "experimental")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.snapshot" => Some((|| {
+            Ok(experimental_marketplace_snapshot(&ExperimentalMarketplaceSnapshotInput {
+                location: field(input, "location")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.operations.create" => Some((|| {
+            Ok(experimental_marketplace_operations_create(&ExperimentalMarketplaceOperationsCreateInput {
+                location: field(input, "location")?,
+                request_id: field(input, "request_id")?,
+                command: field(input, "command")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.operations.list" => Some((|| {
+            Ok(experimental_marketplace_operations_list(&ExperimentalMarketplaceOperationsListInput {
+                location: field(input, "location")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.operations.get" => Some((|| {
+            Ok(experimental_marketplace_operations_get(&ExperimentalMarketplaceOperationsGetInput {
+                id: field(input, "id")?,
+                location: field(input, "location")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.operations.cancel" => Some((|| {
+            Ok(experimental_marketplace_operations_cancel(&ExperimentalMarketplaceOperationsCancelInput {
+                id: field(input, "id")?,
+                location: field(input, "location")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.get" => Some((|| {
+            Ok(experimental_marketplace_get(&ExperimentalMarketplaceGetInput { location: field(input, "location")? })
+                .cast())
+        })()),
+        "experimental.marketplace.refresh" => Some((|| {
+            Ok(experimental_marketplace_refresh(&ExperimentalMarketplaceRefreshInput {
+                location: field(input, "location")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.plan" => Some((|| {
+            Ok(experimental_marketplace_plan(&ExperimentalMarketplacePlanInput {
+                location: field(input, "location")?,
+                key: field(input, "key")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.install" => Some((|| {
+            Ok(experimental_marketplace_install(&ExperimentalMarketplaceInstallInput {
+                location: field(input, "location")?,
+                key: field(input, "key")?,
+                expected_revision: field(input, "expected_revision")?,
+                expected_fingerprint: field(input, "expected_fingerprint")?,
+                force: field(input, "force")?,
+                accept_untrusted: field(input, "accept_untrusted")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.updateAll" => Some((|| {
+            Ok(experimental_marketplace_update_all(&ExperimentalMarketplaceUpdateAllInput {
+                location: field(input, "location")?,
+                expected_revision: field(input, "expected_revision")?,
+                force: field(input, "force")?,
+                accept_untrusted: field(input, "accept_untrusted")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.uninstall" => Some((|| {
+            Ok(experimental_marketplace_uninstall(&ExperimentalMarketplaceUninstallInput {
+                key: field(input, "key")?,
+                location: field(input, "location")?,
+                expected_revision: field(input, "expected_revision")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.toggle" => Some((|| {
+            Ok(experimental_marketplace_toggle(&ExperimentalMarketplaceToggleInput {
+                key: field(input, "key")?,
+                location: field(input, "location")?,
+                expected_revision: field(input, "expected_revision")?,
+                component: field(input, "component")?,
+                id: field(input, "id")?,
+                enabled: field(input, "enabled")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.sourceAdd" => Some((|| {
+            Ok(experimental_marketplace_source_add(&ExperimentalMarketplaceSourceAddInput {
+                location: field(input, "location")?,
+                expected_revision: field(input, "expected_revision")?,
+                url: field(input, "url")?,
+                name: field(input, "name")?,
+                trust: field(input, "trust")?,
+                headers: field(input, "headers")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.sourceToggle" => Some((|| {
+            Ok(experimental_marketplace_source_toggle(&ExperimentalMarketplaceSourceToggleInput {
+                id: field(input, "id")?,
+                location: field(input, "location")?,
+                expected_revision: field(input, "expected_revision")?,
+                enabled: field(input, "enabled")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.sourceRemove" => Some((|| {
+            Ok(experimental_marketplace_source_remove(&ExperimentalMarketplaceSourceRemoveInput {
+                id: field(input, "id")?,
+                location: field(input, "location")?,
+                expected_revision: field(input, "expected_revision")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.profileExport" => Some((|| {
+            Ok(experimental_marketplace_profile_export(&ExperimentalMarketplaceProfileExportInput {
+                location: field(input, "location")?,
+                name: field(input, "name")?,
+                description: field(input, "description")?,
+            })
+            .cast())
+        })()),
+        "experimental.marketplace.cachePrune" => Some((|| {
+            Ok(experimental_marketplace_cache_prune(&ExperimentalMarketplaceCachePruneInput {
+                location: field(input, "location")?,
+                max_age_days: field(input, "max_age_days")?,
             })
             .cast())
         })()),

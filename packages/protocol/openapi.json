@@ -28358,6 +28358,9 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
+          "expected_fingerprint": {
+            "type": "string"
+          },
           "force": {
             "type": "boolean"
           },
@@ -28484,6 +28487,38 @@
           },
           "orphaned": {
             "type": "boolean"
+          },
+          "installed_components": {
+            "type": "object",
+            "properties": {
+              "skills": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id", "name"],
+                  "additionalProperties": false
+                }
+              },
+              "mcp": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["skills", "mcp"],
+            "additionalProperties": false
           },
           "catalog_url": {
             "type": "string"
@@ -28650,6 +28685,9 @@
               },
               "key": {
                 "type": "string"
+              },
+              "apply_if_ready": {
+                "type": "boolean"
               }
             },
             "required": ["kind", "key"],
@@ -29423,6 +29461,18 @@
               },
               "trust_warning": {
                 "type": "boolean"
+              },
+              "requires_confirmation": {
+                "type": "boolean"
+              },
+              "setup": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "fingerprint": {
+                "type": "string"
               },
               "conflicts": {
                 "type": "array",
