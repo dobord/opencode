@@ -1,13 +1,13 @@
 import type { ScrollBoxRenderable } from "@opentui/core"
 import type { Plugin } from "@opencode/plugin/tui"
 import type { Marketplace } from "@opencode/schema/marketplace"
-import { useTerminalDimensions } from "@opentui/solid"
 import { createSignal } from "solid-js"
 import { Keymap } from "../../context/keymap"
 import { useTheme } from "../../context/theme"
 import { tint } from "../../theme/color"
 import { DialogButtons, DialogHeader, DialogLayout } from "../../ui/dialog"
 import { DialogSelect, type DialogSelectOption } from "../../ui/dialog-select"
+import { useTerminalDimensions } from "../../util/terminal-dimensions"
 
 export function selectMarketplace(
   context: Plugin.Context,
